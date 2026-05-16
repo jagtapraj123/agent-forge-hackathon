@@ -1,0 +1,59 @@
+"""Orchestrator environment settings."""
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from target_app import CUSTOMER_APP_DIR, DEFAULT_STAGING_URL, DEFAULT_TARGET_REPO_URL
+
+
+class OrchestratorSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env", extra="ignore", populate_by_name=True
+    )
+
+    target_staging_url: str = Field(
+        default=DEFAULT_STAGING_URL,
+        validation_alias="TARGET_STAGING_URL",
+    )
+    target_repo_url: str = Field(
+        default=DEFAULT_TARGET_REPO_URL,
+        validation_alias="TARGET_REPO_URL",
+    )
+    customer_app_path: str = Field(
+        default=str(CUSTOMER_APP_DIR),
+        validation_alias="CUSTOMER_APP_PATH",
+    )
+    target_test_account_email: str = Field(
+        default="", validation_alias="TARGET_TEST_ACCOUNT_EMAIL"
+    )
+    target_test_account_password: str = Field(
+        default="", validation_alias="TARGET_TEST_ACCOUNT_PASSWORD"
+    )
+    agentfield_server: str = Field(
+        default="http://localhost:8080",
+        validation_alias="AGENTFIELD_SERVER",
+    )
+    triage_dedupe_threshold: float = Field(
+        default=0.88, validation_alias="TRIAGE_DEDUPE_THRESHOLD"
+    )
+    github_token: str = Field(default="", validation_alias="GITHUB_TOKEN")
+    github_default_branch: str = Field(default="main", validation_alias="GITHUB_DEFAULT_BRANCH")
+
+    @field_validator(
+        "target_staging_url",
+        "target_repo_url",
+        "customer_app_path",
+        mode="before",
+    )
+    @classmethod
+    def empty_str_uses_default(cls, value: object) -> object:
+        if value == "" or value is None:
+            return None  # let Field(default=...) apply
+        return value
+
+    @field_validator("github_token", "github_default_branch", mode="before")
+    @classmethod
+    def empty_optional_str(cls, value: object) -> str:
+        if value is None:
+            return ""
+        return str(value)
