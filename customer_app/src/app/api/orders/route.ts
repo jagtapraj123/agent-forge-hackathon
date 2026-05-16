@@ -1,4 +1,4 @@
-import { OrderStatus } from "@prisma/client";
+import type { OrderStatus } from "@/lib/types";
 import { NextRequest, NextResponse } from "next/server";
 import { createOrder, listOrders } from "@/lib/orders";
 import { ORDER_STATUSES } from "@/lib/statuses";

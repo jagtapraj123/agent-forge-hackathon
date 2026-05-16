@@ -1,6 +1,6 @@
 "use client";
 
-import type { OrderStatus } from "@prisma/client";
+import type { OrderStatus } from "@/lib/types";
 import { ORDER_STATUSES, STATUS_LABELS } from "@/lib/statuses";
 
 export type FilterValues = {

@@ -167,8 +167,8 @@ cd shadowpm/services/orchestrator && python -m pytest -q
 
 | Mode | When | Notes |
 |------|------|-------|
-| **memory** | `BUTTERBASE_*` unset or `TICKET_STORE=memory` | Process-local dict; lost on restart; screenshots as `data:` URLs |
-| **butterbase** | Both `BUTTERBASE_PROJECT_ID` and `BUTTERBASE_API_KEY` set | Dashboard + persistence; apply `shadowpm/infra/butterbase/schema.json` |
+| **memory** | `BUTTERBASE_*` unset or `TICKET_STORE=memory` | In-process dict + `shadowpm/data/tickets.json`; **dashboard reads the same file** (polls every 3s); screenshots as `data:` URLs |
+| **butterbase** | Both `BUTTERBASE_PROJECT_ID` and `BUTTERBASE_API_KEY` set | Dashboard + persistence; apply `shadowpm/infra/butterbase/schema.json`; Butterbase realtime WebSocket |
 
 ## What is implemented vs stub
 

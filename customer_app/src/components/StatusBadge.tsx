@@ -1,4 +1,4 @@
-import type { OrderStatus } from "@prisma/client";
+import type { OrderStatus } from "@/lib/types";
 import { STATUS_LABELS, statusBadgeClass } from "@/lib/statuses";
 
 export function StatusBadge({ status }: { status: OrderStatus }) {

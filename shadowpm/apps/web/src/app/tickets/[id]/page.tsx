@@ -5,7 +5,7 @@ import { ScreenshotScrubber } from "@/components/screenshot-scrubber";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PipelineProgress } from "@/components/ui/progress";
-import { fetchTicket, getScreenshotUrl } from "@/lib/butterbase";
+import { fetchTicket, getScreenshotUrl } from "@/lib/tickets";
 import { formatRelative } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";

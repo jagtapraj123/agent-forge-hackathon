@@ -1,12 +1,12 @@
 import { Nav } from "@/components/nav";
 import { PipelineBoard } from "@/components/pipeline-board";
-import { butterbaseConfigured, fetchTickets } from "@/lib/butterbase";
+import { fetchTickets, resolveTicketStore } from "@/lib/tickets";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
+  const store = resolveTicketStore();
   const tickets = await fetchTickets(100);
-  const configured = butterbaseConfigured();
 
   return (
     <>
@@ -17,15 +17,20 @@ export default async function HomePage() {
           <p className="mt-1 text-sm text-muted">
             Complaints flow from ingest → triage → repro → patch → deploy
           </p>
-          {!configured && (
+          {store === "memory" && (
+            <p className="mt-3 rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-sm text-blue-200">
+              Using local ticket store (<code className="text-xs">shadowpm/data/tickets.json</code>
+              ). Slack bot and dashboard share this file when Butterbase is not configured.
+            </p>
+          )}
+          {store === "butterbase" && tickets.length === 0 && (
             <p className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
-              Set BUTTERBASE_PROJECT_ID and BUTTERBASE_API_KEY in{" "}
-              <code className="text-xs">shadowpm/.env</code> (copy to apps/web/.env.local)
-              to load tickets.
+              Connected to Butterbase — no tickets yet. File a bug via Slack to populate the
+              board.
             </p>
           )}
         </div>
-        <PipelineBoard initialTickets={tickets} />
+        <PipelineBoard initialTickets={tickets} store={store} />
       </main>
     </>
   );
