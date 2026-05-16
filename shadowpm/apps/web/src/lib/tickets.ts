@@ -1,32 +1,19 @@
-import {
-  butterbaseConfigured,
-  fetchTicket as fetchButterbaseTicket,
-  fetchTickets as fetchButterbaseTickets,
-  getScreenshotUrl as getButterbaseScreenshotUrl,
-} from "./butterbase";
+import { readFile } from "fs/promises";
+import path from "path";
 import { fetchLocalTicket, fetchLocalTickets } from "./local-tickets";
 import type { TicketRow } from "./types";
 
-export type TicketStore = "butterbase" | "memory";
+export type TicketStore = "file";
 
 export function resolveTicketStore(): TicketStore {
-  const forced = process.env.TICKET_STORE?.trim().toLowerCase();
-  if (forced === "memory") return "memory";
-  if (forced === "butterbase") return "butterbase";
-  return butterbaseConfigured() ? "butterbase" : "memory";
+  return "file";
 }
 
 export async function fetchTickets(limit = 100): Promise<TicketRow[]> {
-  if (resolveTicketStore() === "butterbase") {
-    return fetchButterbaseTickets(limit);
-  }
   return fetchLocalTickets(limit);
 }
 
 export async function fetchTicket(id: string): Promise<TicketRow | null> {
-  if (resolveTicketStore() === "butterbase") {
-    return fetchButterbaseTicket(id);
-  }
   return fetchLocalTicket(id);
 }
 
@@ -38,8 +25,12 @@ export async function getScreenshotUrl(objectId: string): Promise<string | null>
   ) {
     return objectId;
   }
-  if (resolveTicketStore() === "memory") {
+
+  const screenshotPath = path.join(process.cwd(), "../../data", objectId);
+  try {
+    const bytes = await readFile(screenshotPath);
+    return `data:image/png;base64,${bytes.toString("base64")}`;
+  } catch {
     return null;
   }
-  return getButterbaseScreenshotUrl(objectId);
 }

@@ -1,16 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { TicketCard } from "@/components/ticket-card";
 import { PIPELINE_STAGES, type TicketRow } from "@/lib/types";
 import type { TicketStore } from "@/lib/tickets";
-
-type RealtimeMsg = {
-  type?: string;
-  table?: string;
-  record?: TicketRow;
-  old_record?: TicketRow;
-};
 
 function groupByStage(tickets: TicketRow[]) {
   const map = new Map<string, TicketRow[]>();
@@ -35,85 +28,34 @@ export function PipelineBoard({
   const [tickets, setTickets] = useState(initialTickets);
   const [live, setLive] = useState(false);
 
-  const upsert = useCallback((row: TicketRow) => {
-    setTickets((prev) => {
-      const i = prev.findIndex((t) => t.id === row.id);
-      if (i >= 0) {
-        const next = [...prev];
-        next[i] = row;
-        return next;
-      }
-      return [row, ...prev];
-    });
-  }, []);
-
   useEffect(() => {
     setTickets(initialTickets);
   }, [initialTickets]);
 
   useEffect(() => {
-    if (store === "memory") {
-      setLive(true);
-      const poll = async () => {
-        try {
-          const res = await fetch("/api/tickets");
-          const data = await res.json();
-          if (Array.isArray(data.tickets)) {
-            setTickets(data.tickets);
-          }
-        } catch {
-          setLive(false);
+    setLive(true);
+    const poll = async () => {
+      try {
+        const res = await fetch("/api/tickets");
+        const data = await res.json();
+        if (Array.isArray(data.tickets)) {
+          setTickets(data.tickets);
         }
-      };
-      poll();
-      const id = setInterval(poll, 3000);
-      return () => clearInterval(id);
-    }
-
-    let ws: WebSocket | null = null;
-    let cancelled = false;
-
-    (async () => {
-      const res = await fetch("/api/realtime-config");
-      const cfg = await res.json();
-      if (cancelled || !cfg.enabled) return;
-
-      const base = (cfg.endpoint as string).replace(/^http/, "ws").replace(/\/$/, "");
-      const url = `${base}/v1/${cfg.appId}/realtime?token=${encodeURIComponent(cfg.token)}`;
-      ws = new WebSocket(url);
-
-      ws.onopen = () => setLive(true);
-      ws.onclose = () => setLive(false);
-      ws.onerror = () => setLive(false);
-      ws.onmessage = (ev) => {
-        try {
-          const msg = JSON.parse(ev.data as string) as RealtimeMsg;
-          if (msg.table !== "tickets") return;
-          const row = msg.record ?? msg.old_record;
-          if (row?.id) upsert(row);
-        } catch {
-          /* ignore */
-        }
-      };
-    })();
-
-    return () => {
-      cancelled = true;
-      ws?.close();
+      } catch {
+        setLive(false);
+      }
     };
-  }, [store, upsert]);
+    poll();
+    const id = setInterval(poll, 3000);
+    return () => clearInterval(id);
+  }, [store]);
 
   const grouped = groupByStage(tickets);
   const failed = grouped.get("failed") ?? [];
 
-  const liveLabel =
-    store === "memory"
-      ? live
-        ? "Live — polling local ticket store (3s)"
-        : "Local store — waiting for tickets"
-      : live
-        ? "Live — Butterbase realtime"
-        : "Static — configure Butterbase for live updates";
+  const liveLabel = live
+    ? "Live — polling local ticket store (3s)"
+    : "Local store — waiting for tickets";
 
   return (
     <>

@@ -20,7 +20,7 @@ This file is for AI coding agents operating in this repository. Follow it for se
 - **Node.js 18+** and npm (OrderFlow + dashboard)
 - **Python 3.11+** (orchestrator)
 - **Playwright Chromium** (repro agent)
-- Optional API keys: Slack, TokenRouter, GitHub, Butterbase, Actionbook
+- Optional API keys: Slack, TokenRouter, GitHub, Actionbook
 
 ## One-time setup
 
@@ -64,7 +64,7 @@ SLACK_APP_TOKEN=xapp-...
 TARGET_STAGING_URL=http://localhost:3000
 ```
 
-Leave `BUTTERBASE_*` empty to use **in-memory tickets** (default). Set both Butterbase vars to persist tickets and power the dashboard.
+Tickets are always written to `/Users/rajjagtap/Downloads/tickets.json`; Butterbase is not used.
 
 ### 4. Dashboard (optional)
 
@@ -116,7 +116,7 @@ cd shadowpm/apps/web
 npm run dev
 ```
 
-Open **http://localhost:3001**. Empty board without Butterbase; with Butterbase, shows tickets + realtime kanban.
+Open **http://localhost:3001**. The dashboard reads local tickets from `/Users/rajjagtap/Downloads/tickets.json`.
 
 ## Smoke tests (no Slack)
 
@@ -148,9 +148,9 @@ cd shadowpm/services/orchestrator && python -m pytest -q
 | `SLACK_CHANNEL_IDS` | No | Comma-separated channel IDs; empty = all channels bot is in |
 | `TOKENROUTER_API_KEY` | No | Live triage (GLM-5.1) and patch (Qwen3-Coder); else mocks |
 | `GITHUB_TOKEN` | No | Real PR creation; else GitHub compare URL |
-| `BUTTERBASE_PROJECT_ID` | No | Persist tickets + dashboard |
-| `BUTTERBASE_API_KEY` | No | Butterbase service key (`bb_sk_`) |
-| `TICKET_STORE` | No | `memory` forces in-memory; `butterbase` forces Butterbase |
+| `BUTTERBASE_PROJECT_ID` | No | Ignored; Butterbase is disabled |
+| `BUTTERBASE_API_KEY` | No | Ignored; Butterbase is disabled |
+| `TICKET_STORE` | No | Ignored; local file storage is forced |
 | `ACTIONBOOK_API_KEY` | No | Selector resolution; plans include CSS selectors for OrderFlow |
 | `ZEABUR_*` | No | **Not implemented** — deploy agent is a stub |
 
@@ -167,8 +167,7 @@ cd shadowpm/services/orchestrator && python -m pytest -q
 
 | Mode | When | Notes |
 |------|------|-------|
-| **memory** | `BUTTERBASE_*` unset or `TICKET_STORE=memory` | In-process dict + `shadowpm/data/tickets.json`; **dashboard reads the same file** (polls every 3s); screenshots as `data:` URLs |
-| **butterbase** | Both `BUTTERBASE_PROJECT_ID` and `BUTTERBASE_API_KEY` set | Dashboard + persistence; apply `shadowpm/infra/butterbase/schema.json`; Butterbase realtime WebSocket |
+| **file** | Always | `/Users/rajjagtap/Downloads/tickets.json` + `shadowpm/data/screenshots/{id}/step_N.png`; dashboard reads the same ticket file |
 
 ## What is implemented vs stub
 
@@ -180,7 +179,7 @@ cd shadowpm/services/orchestrator && python -m pytest -q
 | Deploy (Zeabur) | ⏳ Stub — sets `deploy_url` to `TARGET_STAGING_URL` |
 | Slack ingest | ✅ |
 | Discord ingest | ❌ Schema only |
-| Dashboard | ✅ (needs Butterbase for data) |
+| Dashboard | ✅ (reads local ticket file) |
 | AgentField `agent.serve()` | ✅ `main.py` port 8010; observability iframe optional |
 
 ## Repo layout (orchestrator)
@@ -208,7 +207,7 @@ shadowpm/services/orchestrator/
 | `ModuleNotFoundError: slack_bolt` | `pip install -r shadowpm/apps/ingest-bot/requirements.txt` in venv |
 | Playwright browser missing | `playwright install chromium` in venv |
 | Repro hangs / fails | Start OrderFlow on `TARGET_STAGING_URL` |
-| `BUTTERBASE_* must be set` | Unset keys or set `TICKET_STORE=memory` |
+| Tickets missing from dashboard | Ensure `/Users/rajjagtap/Downloads/tickets.json` exists and the pipeline has written tickets |
 | Slack SSL error (macOS) | Restart bot; certifi wired in `slack_bot._load_env()` |
 | Patch fails build | Fix `customer_app` TypeScript/build errors |
 | Bot ignores messages | Message &lt; 10 chars; bot not in channel; wrong `SLACK_CHANNEL_IDS` |

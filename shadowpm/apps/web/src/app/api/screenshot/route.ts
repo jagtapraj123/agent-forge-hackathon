@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getScreenshotUrl } from "@/lib/butterbase";
+import { getScreenshotUrl } from "@/lib/tickets";
 
 export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id");

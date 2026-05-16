@@ -1,4 +1,4 @@
-"""TicketMemory tests with mocked Butterbase client."""
+"""TicketMemory tests for forced local file storage."""
 
 import sys
 from pathlib import Path
@@ -12,12 +12,21 @@ _SHARED = _ORCH.parent / "shared"
 sys.path.insert(0, str(_SHARED))
 sys.path.insert(0, str(_ORCH))
 
+import file_store  # noqa: E402
 from memory import TicketMemory  # noqa: E402
 from schemas import Ticket  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def isolated_file_store(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    monkeypatch.setattr(file_store, "DATA_DIR", data)
+    monkeypatch.setattr(file_store, "TICKETS_FILE", tmp_path / "tickets.json")
+    monkeypatch.setattr(file_store, "SCREENSHOTS_DIR", data / "screenshots")
+
+
 @pytest.mark.asyncio
-async def test_save_calls_update():
+async def test_butterbase_client_is_ignored():
     mock_bb = MagicMock()
     ticket_id = uuid4()
     ticket = Ticket(
@@ -32,46 +41,30 @@ async def test_save_calls_update():
     memory = TicketMemory(client=mock_bb)
     result = await memory.save(ticket)
 
-    mock_bb.update_ticket.assert_awaited_once()
-    call_args = mock_bb.update_ticket.await_args
-    assert call_args[0][0] == ticket_id
-    assert "updated_at" in call_args[0][1]
+    mock_bb.update_ticket.assert_not_awaited()
+    assert memory.backend == "file"
+    assert file_store.TICKETS_FILE.exists()
     assert result.status == "triaged"
 
 
 @pytest.mark.asyncio
-async def test_memory_persists_to_json_file(monkeypatch, tmp_path):
-    monkeypatch.setenv("TICKET_STORE", "memory")
-    tickets_file = tmp_path / "tickets.json"
-
-    import memory as memory_mod
-    import ticket_store_file as tsf
-
-    monkeypatch.setattr(tsf, "TICKETS_FILE", tickets_file)
-    memory_mod._TICKETS.clear()
-    memory_mod._hydrated = False
+async def test_file_backend_even_when_butterbase_is_set(monkeypatch):
+    monkeypatch.setenv("BUTTERBASE_PROJECT_ID", "project")
+    monkeypatch.setenv("BUTTERBASE_API_KEY", "bb_sk_secret")
+    monkeypatch.delenv("TICKET_STORE", raising=False)
 
     memory = TicketMemory()
-    ticket = Ticket(source="slack", raw_text="checkout broken", author_id="u1")
-    await memory.create(ticket)
-
-    assert tickets_file.exists()
-    memory_mod._TICKETS.clear()
-    memory_mod._hydrated = False
-    memory2 = TicketMemory()
-    loaded = await memory2.get(ticket.id)
-    assert loaded is not None
-    assert loaded.raw_text == "checkout broken"
+    assert memory.backend == "file"
 
 
 @pytest.mark.asyncio
-async def test_in_memory_backend_when_butterbase_unset(monkeypatch):
+async def test_file_backend_even_when_memory_requested(monkeypatch):
     monkeypatch.delenv("BUTTERBASE_PROJECT_ID", raising=False)
     monkeypatch.delenv("BUTTERBASE_API_KEY", raising=False)
     monkeypatch.setenv("TICKET_STORE", "memory")
 
     memory = TicketMemory()
-    assert memory.backend == "memory"
+    assert memory.backend == "file"
 
     ticket = Ticket(source="slack", raw_text="button broken", author_id="u1")
     await memory.create(ticket)

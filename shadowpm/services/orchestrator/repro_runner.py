@@ -156,7 +156,7 @@ class ReproRunner:
 
         artifact = ReproArtifact(
             success=reproduced,
-            screenshots=[],  # filled by repro agent with Butterbase object IDs
+            screenshots=[],  # filled by repro agent with local screenshot refs
             console_errors=console_errors,
             network_failures=network_failures,
             failing_selector=failing_selector,

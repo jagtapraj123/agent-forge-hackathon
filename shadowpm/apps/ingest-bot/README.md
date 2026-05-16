@@ -32,7 +32,7 @@ python -m ingest_bot
 
 ## Ticket storage
 
-By default tickets use an **in-memory list** when `BUTTERBASE_*` is unset. Set both Butterbase vars to persist. Force in-memory with `TICKET_STORE=memory`.
+By default tickets persist to **`shadowpm/data/tickets.json`** when `BUTTERBASE_*` is unset. Repro screenshots are PNG files under `shadowpm/data/screenshots/{ticket_id}/` (paths only in JSON). Set both Butterbase vars for cloud persistence. Use `TICKET_STORE=memory` only for ephemeral tests.
 
 ## Logs
 

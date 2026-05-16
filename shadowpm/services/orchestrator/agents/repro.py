@@ -33,7 +33,7 @@ async def repro_ticket(
     runner: ReproRunner | None = None,
 ) -> Ticket:
     """
-    Execute repro plan; persist artifact screenshots to Butterbase.
+    Execute repro plan; persist artifact screenshots to local storage.
 
     Hard rules:
     - Requires ticket.repro_plan and classification == bug
