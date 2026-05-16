@@ -1,0 +1,33 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum OrderStatus {
+  ordered
+  available
+  backorder
+  packed
+  shipped
+  delivered
+  returned
+  cancelled
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  customerName    String
+  customerEmail   String
+  shippingAddress String
+  sku             String
+  quantity        Int
+  unitPrice       Float
+  shippingMethod  String
+  status          OrderStatus @default(ordered)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
