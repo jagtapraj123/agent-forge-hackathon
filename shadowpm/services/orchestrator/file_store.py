@@ -1,4 +1,4 @@
-"""Persist tickets to Downloads and repro screenshots on disk."""
+"""Persist tickets to shadowpm/data and repro screenshots on disk."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 SHADOWPM_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = SHADOWPM_ROOT / "data"
-TICKETS_FILE = Path("/Users/rajjagtap/Downloads/tickets.json")
+TICKETS_FILE = DATA_DIR / "tickets.json"
 SCREENSHOTS_DIR = DATA_DIR / "screenshots"
 
 _DATA_URL_RE = re.compile(r"^data:image/[\w+.-]+;base64,(.+)$", re.DOTALL)
@@ -29,13 +29,22 @@ class FileTicketStore:
         TICKETS_FILE.parent.mkdir(parents=True, exist_ok=True)
         SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
         self._tickets: dict[UUID, Ticket] = {}
+        self._loaded_mtime: float = 0.0
         self._load()
+
+    def _reload_if_changed(self) -> None:
+        if not TICKETS_FILE.exists():
+            return
+        mtime = TICKETS_FILE.stat().st_mtime
+        if mtime > self._loaded_mtime:
+            self._load()
 
     def _load(self) -> None:
         if not TICKETS_FILE.exists():
             return
         try:
             raw = json.loads(TICKETS_FILE.read_text(encoding="utf-8"))
+            self._loaded_mtime = TICKETS_FILE.stat().st_mtime
         except json.JSONDecodeError as exc:
             logger.warning("Could not parse %s: %s", TICKETS_FILE, exc)
             return
@@ -75,29 +84,37 @@ class FileTicketStore:
 
     def _persist(self) -> None:
         ordered = sorted(self._tickets.values(), key=lambda t: t.created_at)
-        payload = {
-            "tickets": [t.model_dump(mode="json") for t in ordered],
-        }
+        rows = []
+        for t in ordered:
+            row = t.model_dump(mode="json")
+            row.pop("embedding", None)  # keep file small; recompute on triage
+            rows.append(row)
+        payload = {"tickets": rows}
         TICKETS_FILE.write_text(
             json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
+        self._loaded_mtime = TICKETS_FILE.stat().st_mtime
 
     def create(self, ticket: Ticket) -> Ticket:
+        self._reload_if_changed()
         self._tickets[ticket.id] = ticket.model_copy(deep=True)
         self._persist()
         return ticket
 
     def get(self, ticket_id: UUID) -> Ticket | None:
+        self._reload_if_changed()
         t = self._tickets.get(ticket_id)
         return t.model_copy(deep=True) if t else None
 
     def save(self, ticket: Ticket) -> Ticket:
+        self._reload_if_changed()
         self._tickets[ticket.id] = ticket.model_copy(deep=True)
         self._persist()
         return ticket
 
     def list_recent(self, limit: int = 50) -> list[Ticket]:
+        self._reload_if_changed()
         ordered = sorted(
             self._tickets.values(),
             key=lambda t: t.created_at,

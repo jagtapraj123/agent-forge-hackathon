@@ -106,7 +106,11 @@ Hard constraints:
 - Do not create commits, branches, or pull requests.
 - Do not run destructive git commands.
 - Prefer the existing app patterns over new abstractions.
+- You MUST modify at least one file on disk before finishing.
 - After editing, summarize the fix and mention any tests you ran.
+
+If repro shows HTTP 404 on POST /api/order (not /api/orders), fix customer_app/src/components/CreateOrderForm.tsx:
+change fetch("/api/order" to fetch("/api/orders".
 
 Customer complaint:
 {complaint}

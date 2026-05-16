@@ -64,7 +64,7 @@ SLACK_APP_TOKEN=xapp-...
 TARGET_STAGING_URL=http://localhost:3000
 ```
 
-Tickets are always written to `/Users/rajjagtap/Downloads/tickets.json`; Butterbase is not used.
+Tickets are always written to `shadowpm/data/tickets.json`; Butterbase is not used.
 
 ### 4. Dashboard (optional)
 
@@ -116,7 +116,7 @@ cd shadowpm/apps/web
 npm run dev
 ```
 
-Open **http://localhost:3001**. The dashboard reads local tickets from `/Users/rajjagtap/Downloads/tickets.json`.
+Open **http://localhost:3001**. The dashboard reads local tickets from `shadowpm/data/tickets.json`.
 
 ## Smoke tests (no Slack)
 
@@ -167,7 +167,7 @@ cd shadowpm/services/orchestrator && python -m pytest -q
 
 | Mode | When | Notes |
 |------|------|-------|
-| **file** | Always | `/Users/rajjagtap/Downloads/tickets.json` + `shadowpm/data/screenshots/{id}/step_N.png`; dashboard reads the same ticket file |
+| **file** | Always | `shadowpm/data/tickets.json` + `shadowpm/data/screenshots/{id}/step_N.png`; dashboard reads the same ticket file |
 
 ## What is implemented vs stub
 
@@ -207,7 +207,7 @@ shadowpm/services/orchestrator/
 | `ModuleNotFoundError: slack_bolt` | `pip install -r shadowpm/apps/ingest-bot/requirements.txt` in venv |
 | Playwright browser missing | `playwright install chromium` in venv |
 | Repro hangs / fails | Start OrderFlow on `TARGET_STAGING_URL` |
-| Tickets missing from dashboard | Ensure `/Users/rajjagtap/Downloads/tickets.json` exists and the pipeline has written tickets |
+| Tickets missing from dashboard | Ensure `shadowpm/data/tickets.json` exists and the pipeline has written tickets |
 | Slack SSL error (macOS) | Restart bot; certifi wired in `slack_bot._load_env()` |
 | Patch fails build | Fix `customer_app` TypeScript/build errors |
 | Bot ignores messages | Message &lt; 10 chars; bot not in channel; wrong `SLACK_CHANNEL_IDS` |

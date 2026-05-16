@@ -16,6 +16,7 @@ from agents.triage import (  # noqa: E402
     mock_classify,
     triage_ticket,
 )
+from config import OrchestratorSettings  # noqa: E402
 from llm import TokenRouterClient, TokenRouterSettings  # noqa: E402
 from samples import SAMPLE_COMPLAINTS, sample_to_ticket  # noqa: E402
 
@@ -83,7 +84,11 @@ async def test_dedupe_links_duplicate():
     dup.embedding = [0.99, 0.01, 0.0]
 
     llm = TokenRouterClient(TokenRouterSettings(tokenrouter_api_key=""))
-    result = await triage_ticket(dup, memory, llm=llm, persist=False)
+    settings = OrchestratorSettings(triage_dedupe_enabled=True)
+    base.status = "triaged"
+    result = await triage_ticket(
+        dup, memory, llm=llm, settings=settings, persist=False
+    )
     assert result.dedupe_similar_to == base.id
     assert result.status == "failed"
 

@@ -1,9 +1,11 @@
 import { readFile } from "fs/promises";
 import type { TicketRow } from "./types";
 
-/** Same path as orchestrator: local ticket file in Downloads. */
+import path from "path";
+
+/** Same path as orchestrator: shadowpm/data/tickets.json */
 function ticketsFilePath() {
-  return "/Users/rajjagtap/Downloads/tickets.json";
+  return path.join(process.cwd(), "../../data/tickets.json");
 }
 
 export async function fetchLocalTickets(limit = 100): Promise<TicketRow[]> {

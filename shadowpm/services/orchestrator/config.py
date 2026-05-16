@@ -37,11 +37,16 @@ class OrchestratorSettings(BaseSettings):
         default="http://localhost:8080",
         validation_alias="AGENTFIELD_SERVER",
     )
+    triage_dedupe_enabled: bool = Field(
+        default=False, validation_alias="TRIAGE_DEDUPE_ENABLED"
+    )
     triage_dedupe_threshold: float = Field(
         default=0.88, validation_alias="TRIAGE_DEDUPE_THRESHOLD"
     )
     github_token: str = Field(default="", validation_alias="GITHUB_TOKEN")
     github_default_branch: str = Field(default="main", validation_alias="GITHUB_DEFAULT_BRANCH")
+    # When false (default), patch notifies with a compare URL only — no push or GitHub API PR.
+    github_push_pr: bool = Field(default=False, validation_alias="GITHUB_PUSH_PR")
     # Visible Chromium during repro (Slack pipeline, run_repro_sample, etc.)
     repro_headed: bool = Field(default=False, validation_alias="REPRO_HEADED")
     # Slow down headed runs so steps are easy to follow (ms between actions)

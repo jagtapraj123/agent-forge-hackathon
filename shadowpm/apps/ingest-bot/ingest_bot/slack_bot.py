@@ -164,10 +164,17 @@ def create_app(client: Optional[AsyncWebClient] = None) -> AsyncApp:
                         ),
                     )
                 elif result.status == "patched" and result.patch:
+                    if settings.github_push_pr:
+                        pr_line = f"📬 *Pull request opened:* {result.patch.pr_url}"
+                    else:
+                        pr_line = (
+                            "📬 *PR request sent* (local fix only — not pushed to GitHub)\n"
+                            f"Draft compare: {result.patch.pr_url}"
+                        )
                     await client.chat_postMessage(
                         channel=channel,
                         thread_ts=thread_ts,
-                        text=f"Patch ready (deploy pending): {result.patch.pr_url}",
+                        text=f"{pr_line}\nDeploy step runs next…",
                     )
                 elif result.status == "failed":
                     await client.chat_postMessage(

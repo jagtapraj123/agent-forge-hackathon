@@ -201,10 +201,11 @@ async def find_duplicate(
     *,
     threshold: float,
 ) -> Optional[UUID]:
+    """Match only in-flight triaged tickets — not failed or completed pipeline runs."""
     best_id: Optional[UUID] = None
     best_score = threshold
     for other in recent:
-        if other.embedding is None:
+        if other.status != "triaged" or other.embedding is None:
             continue
         score = cosine_similarity(embedding, other.embedding)
         if score >= best_score:
@@ -240,13 +241,17 @@ async def triage_ticket(
         else:
             ticket.embedding = _mock_embedding(ticket.raw_text)
 
-    recent = await memory.list_recent(limit=DEDUPE_LIMIT)
-    recent = [t for t in recent if t.id != ticket.id]
-    duplicate_of = await find_duplicate(
-        ticket.embedding,
-        recent,
-        threshold=settings.triage_dedupe_threshold,
-    )
+    if settings.triage_dedupe_enabled:
+        recent = await memory.list_recent(limit=DEDUPE_LIMIT)
+        recent = [t for t in recent if t.id != ticket.id]
+        duplicate_of = await find_duplicate(
+            ticket.embedding,
+            recent,
+            threshold=settings.triage_dedupe_threshold,
+        )
+    else:
+        duplicate_of = None
+
     if duplicate_of is not None:
         ticket.dedupe_similar_to = duplicate_of
         ticket.status = "failed"

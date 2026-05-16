@@ -57,12 +57,18 @@ async def run_pipeline(
     await _say("✅ Bug reproduced — evidence captured")
 
     await _say("🔧 Patch started (Expert Panel)…")
-    ticket = await patch_ticket(ticket, memory)
+    ticket = await patch_ticket(ticket, memory, settings=settings)
     if ticket.status == "failed":
         await _say(f"Patch failed: {ticket.failure_reason}")
         return ticket
     if ticket.patch:
-        await _say(f"PR ready: {ticket.patch.pr_url}")
+        if settings.github_push_pr:
+            await _say(f"📬 Pull request opened: {ticket.patch.pr_url}")
+        else:
+            await _say(
+                f"📬 PR request sent (local patch only — not pushed to GitHub): "
+                f"{ticket.patch.pr_url}"
+            )
 
     await _say("🚀 Deploy (local staging — Zeabur skipped)…")
     from agents.deploy import deploy_ticket

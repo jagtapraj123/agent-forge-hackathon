@@ -61,6 +61,47 @@ async def test_patch_blocked_without_repro():
 
 
 @pytest.mark.asyncio
+async def test_patch_uses_fallback_when_qoder_makes_no_changes():
+    ticket = _reproduced_ticket()
+    ticket.repro_artifact.network_failures = [
+        {"url": "http://localhost:3000/api/order", "status": 404, "method": "POST"}
+    ]
+    memory = _memory()
+    repo = Path(__file__).resolve().parents[4]
+    if not (repo / ".git").exists():
+        pytest.skip("not a git repo")
+
+    with (
+        patch("agents.patch.REPO_ROOT", repo),
+        patch("agents.patch.git_create_branch"),
+        patch("agents.patch.changed_files", return_value=[]),
+        patch(
+            "agents.patch.run_qoder_bug_fix",
+            AsyncMock(return_value=QoderPatchResult(summary="no edits")),
+        ),
+        patch(
+            "agents.patch.validate_qoder_changes",
+            side_effect=PatchValidationError("Qoder did not produce any file changes"),
+        ),
+        patch("agents.patch.run_tests", AsyncMock(return_value=True)),
+        patch("agents.patch.git_commit_paths", return_value="abc123"),
+        patch(
+            "agents.patch.git_diff_stat",
+            return_value=("diff", ["customer_app/src/components/CreateOrderForm.tsx"]),
+        ),
+        patch("agents.patch.git_push"),
+        patch(
+            "agents.patch.apply_repro_fallback",
+            return_value=["customer_app/src/components/CreateOrderForm.tsx"],
+        ),
+    ):
+        settings = OrchestratorSettings(qoder_personal_access_token="test-token")
+        result = await patch_ticket(ticket, memory, settings=settings)
+
+    assert result.status == "patched"
+
+
+@pytest.mark.asyncio
 async def test_patch_success_mocked_git():
     ticket = _reproduced_ticket()
     memory = _memory()

@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { TicketCard } from "@/components/ticket-card";
 import { PIPELINE_STAGES, type TicketRow } from "@/lib/types";
-import type { TicketStore } from "@/lib/tickets";
 
 function groupByStage(tickets: TicketRow[]) {
   const map = new Map<string, TicketRow[]>();
@@ -20,10 +19,8 @@ function groupByStage(tickets: TicketRow[]) {
 
 export function PipelineBoard({
   initialTickets,
-  store,
 }: {
   initialTickets: TicketRow[];
-  store: TicketStore;
 }) {
   const [tickets, setTickets] = useState(initialTickets);
   const [live, setLive] = useState(false);
@@ -48,14 +45,12 @@ export function PipelineBoard({
     poll();
     const id = setInterval(poll, 3000);
     return () => clearInterval(id);
-  }, [store]);
+  }, []);
 
   const grouped = groupByStage(tickets);
   const failed = grouped.get("failed") ?? [];
 
-  const liveLabel = live
-    ? "Live — polling local ticket store (3s)"
-    : "Local store — waiting for tickets";
+  const liveLabel = live ? "Live" : "Connecting…";
 
   return (
     <>

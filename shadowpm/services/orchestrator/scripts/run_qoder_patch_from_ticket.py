@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run only the Qoder patch stage using a ticket from Downloads/tickets.json."""
+"""Run only the Qoder patch stage using a ticket from shadowpm/data/tickets.json."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ from schemas import Ticket  # noqa: E402
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Load a reproduced ticket from /Users/rajjagtap/Downloads/tickets.json "
+            "Load a reproduced ticket from shadowpm/data/tickets.json "
             "and run only the Qoder patch stage. This skips Slack ingestion and live repro."
         )
     )

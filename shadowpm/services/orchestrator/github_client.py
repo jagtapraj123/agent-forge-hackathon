@@ -11,13 +11,25 @@ import httpx
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from target_app import REPO_ROOT
+
+_SHADOWPM_ENV = REPO_ROOT / "shadowpm" / ".env"
+
 
 class GitHubSettings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", extra="ignore", populate_by_name=True
+        env_file=str(_SHADOWPM_ENV) if _SHADOWPM_ENV.is_file() else None,
+        extra="ignore",
+        populate_by_name=True,
     )
 
     github_token: str = Field(default="", validation_alias="GITHUB_TOKEN")
+
+
+def build_compare_url(repo_url: str, branch: str, *, base: str = "main") -> str:
+    """Draft PR link — no GitHub API call and branch need not exist on remote."""
+    owner, repo = parse_github_repo(repo_url)
+    return f"https://github.com/{owner}/{repo}/compare/{base}...{branch}?expand=1"
 
 
 def parse_github_repo(url: str) -> tuple[str, str]:
@@ -53,9 +65,10 @@ class GitHubClient:
         title: str,
         body: str,
     ) -> str:
+        """Open a real PR on GitHub (push must already have run)."""
         owner, repo = parse_github_repo(repo_url)
         if not self.configured:
-            return f"https://github.com/{owner}/{repo}/compare/{base}...{branch}?expand=1"
+            return build_compare_url(repo_url, branch, base=base)
 
         async with httpx.AsyncClient(timeout=60.0) as client:
             response = await client.post(

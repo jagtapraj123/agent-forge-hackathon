@@ -17,8 +17,8 @@ from file_store import FileTicketStore  # noqa: E402
 from schemas import ReproArtifact, Ticket  # noqa: E402
 
 
-def test_default_tickets_file_is_downloads():
-    assert file_store.TICKETS_FILE == Path("/Users/rajjagtap/Downloads/tickets.json")
+def test_default_tickets_file_is_under_shadowpm_data():
+    assert file_store.TICKETS_FILE == file_store.DATA_DIR / "tickets.json"
 
 
 @pytest.fixture
