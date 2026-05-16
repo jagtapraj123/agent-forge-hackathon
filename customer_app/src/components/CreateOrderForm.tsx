@@ -8,7 +8,17 @@ type Props = {
   onCreated: (order: OrderDto) => void;
 };
 
-const emptyForm = {
+type FormState = {
+  customerName: string;
+  customerEmail: string;
+  shippingAddress: string;
+  sku: string;
+  quantity: string;
+  unitPrice: string;
+  shippingMethod: (typeof SHIPPING_METHODS)[number];
+};
+
+const emptyForm: FormState = {
   customerName: "",
   customerEmail: "",
   shippingAddress: "",
@@ -24,7 +34,7 @@ export function CreateOrderForm({ onCreated }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const set = (patch: Partial<typeof emptyForm>) =>
+  const set = (patch: Partial<FormState>) =>
     setForm((f) => ({ ...f, ...patch }));
 
   async function handleSubmit(e: FormEvent) {
@@ -135,7 +145,11 @@ export function CreateOrderForm({ onCreated }: Props) {
           <select
             id="shippingMethod"
             value={form.shippingMethod}
-            onChange={(e) => set({ shippingMethod: e.target.value })}
+            onChange={(e) =>
+              set({
+                shippingMethod: e.target.value as FormState["shippingMethod"],
+              })
+            }
           >
             {SHIPPING_METHODS.map((m) => (
               <option key={m} value={m}>

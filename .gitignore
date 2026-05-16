@@ -1,0 +1,65 @@
+# --- Dependencies ---
+node_modules/
+
+# --- Playwright ---
+.playwright-browsers/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# --- Python ---
+.venv/
+venv/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.eggs/
+dist/
+build/
+pip-wheel-metadata/
+
+# --- Node / Next.js ---
+.next/
+out/
+.turbo/
+.vercel/
+*.tsbuildinfo
+
+# --- Environment & secrets (keep examples) ---
+.env
+.env.local
+.env.*.local
+!.env.example
+!.env.*.example
+
+# --- Databases (local dev) ---
+*.db
+*.db-journal
+
+# --- Butterbase CLI (local credentials) ---
+.butterbase/config.json
+**/.butterbase/config.json
+!**/.butterbase/config.json.example
+
+# --- OS & editors ---
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.swo
+*~
+
+# --- Logs ---
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
