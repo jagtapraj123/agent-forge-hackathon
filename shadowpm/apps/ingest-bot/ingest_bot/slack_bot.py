@@ -13,7 +13,6 @@ from slack_bolt.async_app import AsyncApp
 from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler
 from slack_sdk.web.async_client import AsyncWebClient
 
-# Orchestrator + shared on path
 _REPO = Path(__file__).resolve().parents[4]
 _ORCH = _REPO / "shadowpm" / "services" / "orchestrator"
 _SHARED = _REPO / "shadowpm" / "services" / "shared"
@@ -26,30 +25,51 @@ from schemas import Ticket  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
-# Ignore bot messages and subtypes (edits, joins, etc.)
 _SKIP_SUBTYPES = {"bot_message", "message_changed", "message_deleted"}
 
 
 def create_app() -> AsyncApp:
     app = AsyncApp(token=os.environ["SLACK_BOT_TOKEN"])
     memory = TicketMemory()
+    logger.info("Ticket store: %s", memory.backend)
     channel_allowlist = _parse_channels(os.environ.get("SLACK_CHANNEL_IDS", ""))
 
     @app.event("message")
     async def on_message(event, client: AsyncWebClient, context):
-        if event.get("bot_id") or event.get("subtype") in _SKIP_SUBTYPES:
-            return
-
         channel = event.get("channel", "")
-        if channel_allowlist and channel not in channel_allowlist:
-            return
-
         text = (event.get("text") or "").strip()
-        if len(text) < 10:
+        user = event.get("user", "unknown")
+        subtype = event.get("subtype")
+
+        logger.info(
+            "[slack] message channel=%s user=%s subtype=%s len=%d text=%r",
+            channel,
+            user,
+            subtype,
+            len(text),
+            text[:200] + ("…" if len(text) > 200 else ""),
+        )
+
+        if event.get("bot_id") or subtype in _SKIP_SUBTYPES:
+            logger.info("[slack] skipped (bot or subtype=%s)", subtype or "bot")
             return
 
-        user = event.get("user", "unknown")
+        if channel_allowlist and channel not in channel_allowlist:
+            logger.info("[slack] skipped (channel not in allowlist)")
+            return
+
+        if len(text) < 10:
+            logger.info("[slack] skipped (message too short, need >= 10 chars)")
+            return
+
         thread_ts = event.get("thread_ts") or event.get("ts")
+
+        logger.info(
+            "[ingest] starting pipeline — user=%s channel=%s text=%r",
+            user,
+            channel,
+            text,
+        )
 
         ticket = Ticket(
             source="slack",
@@ -60,7 +80,7 @@ def create_app() -> AsyncApp:
             source_message_id=event.get("ts"),
         )
 
-        ack = await client.chat_postMessage(
+        await client.chat_postMessage(
             channel=channel,
             thread_ts=thread_ts,
             text=f"ShadowPM received your report (`{ticket.id}`). Starting pipeline…",
@@ -75,7 +95,13 @@ def create_app() -> AsyncApp:
 
         async def _run() -> None:
             try:
+                logger.info("[pipeline] ticket_id=%s", ticket.id)
                 result = await run_pipeline(ticket, memory, notify=notify)
+                logger.info(
+                    "[pipeline] done ticket_id=%s status=%s",
+                    ticket.id,
+                    result.status,
+                )
                 if result.status == "deployed":
                     await client.chat_postMessage(
                         channel=channel,
@@ -122,8 +148,36 @@ async def start_socket_mode() -> None:
     await handler.start_async()
 
 
+def _load_env() -> None:
+    env_path = _REPO / "shadowpm" / ".env"
+    if not env_path.exists():
+        return
+    for line in env_path.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, _, v = line.partition("=")
+            os.environ.setdefault(k.strip(), v.strip())
+
+    if not os.environ.get("SSL_CERT_FILE"):
+        try:
+            import certifi
+
+            os.environ["SSL_CERT_FILE"] = certifi.where()
+        except ImportError:
+            pass
+
+
 def main() -> None:
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s — %(message)s",
+    )
+    _load_env()
+    if not os.environ.get("SLACK_BOT_TOKEN") or not os.environ.get("SLACK_APP_TOKEN"):
+        raise SystemExit("Set SLACK_BOT_TOKEN and SLACK_APP_TOKEN in shadowpm/.env")
+    memory = TicketMemory()
+    print(f"ShadowPM Slack bot — ticket store: {memory.backend}")
+    print("Listening for messages ([ingest] logs complaints)…")
     asyncio.run(start_socket_mode())
 
 

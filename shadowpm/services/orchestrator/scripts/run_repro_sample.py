@@ -7,8 +7,6 @@ import asyncio
 import os
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock
-
 _ORCH = Path(__file__).resolve().parents[1]
 _SHARED = _ORCH.parent / "shared"
 _ROOT = _ORCH.parents[1]
@@ -32,22 +30,6 @@ from repro_runner import ReproRunner  # noqa: E402
 from repro_samples import KNOWN_REPRO_PLAN, plan_for_staging  # noqa: E402
 from schemas import Ticket  # noqa: E402
 from target_app import customer_app_exists  # noqa: E402
-
-
-class InMemoryMemory(TicketMemory):
-    def __init__(self) -> None:
-        super().__init__(client=MagicMock())
-        self.uploads: list[tuple] = []
-
-    async def create(self, ticket):
-        return ticket
-
-    async def save(self, ticket):
-        return ticket
-
-    async def store_repro_screenshot(self, ticket_id, *, step_index, content, **kw):
-        self.uploads.append((ticket_id, step_index, len(content)))
-        return f"obj_{step_index}"
 
 
 async def orderflow_is_up(base_url: str) -> bool:
@@ -89,7 +71,7 @@ async def main() -> int:
         repro_plan=plan,
     )
 
-    memory = InMemoryMemory()
+    memory = TicketMemory()
     runner = ReproRunner(settings=settings, headless=True)
 
     print("→ Running Playwright repro on /sales …")

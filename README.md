@@ -1,5 +1,7 @@
 # agent-forge-hackathon
 
+**AI agents:** see [AGENTS.md](AGENTS.md) for setup, env vars, and run commands.
+
 ## Customer app (OrderFlow)
 
 [`customer_app/`](customer_app/) — sales + warehouse order UI.

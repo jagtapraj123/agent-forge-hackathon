@@ -113,11 +113,20 @@ def row_to_ticket(row: dict[str, Any]) -> Ticket:
     )
 
 
+def butterbase_configured(settings: ButterbaseSettings | None = None) -> bool:
+    s = settings or ButterbaseSettings()
+    return bool(s.butterbase_project_id and s.butterbase_api_key)
+
+
 class ButterbaseClient:
     """Async Butterbase client (service key / butterbase_service role)."""
 
     def __init__(self, settings: ButterbaseSettings | None = None) -> None:
         self._settings = settings or ButterbaseSettings()
+
+    @property
+    def configured(self) -> bool:
+        return butterbase_configured(self._settings)
 
     def _require_config(self) -> None:
         if not self._settings.app_id or not self._settings.butterbase_api_key:

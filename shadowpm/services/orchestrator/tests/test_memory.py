@@ -40,6 +40,22 @@ async def test_save_calls_update():
 
 
 @pytest.mark.asyncio
+async def test_in_memory_backend_when_butterbase_unset(monkeypatch):
+    monkeypatch.delenv("BUTTERBASE_PROJECT_ID", raising=False)
+    monkeypatch.delenv("BUTTERBASE_API_KEY", raising=False)
+    monkeypatch.setenv("TICKET_STORE", "memory")
+
+    memory = TicketMemory()
+    assert memory.backend == "memory"
+
+    ticket = Ticket(source="slack", raw_text="button broken", author_id="u1")
+    await memory.create(ticket)
+    loaded = await memory.get(ticket.id)
+    assert loaded is not None
+    assert loaded.raw_text == "button broken"
+
+
+@pytest.mark.asyncio
 async def test_mark_failed():
     mock_bb = MagicMock()
     ticket = Ticket(source="forum", raw_text="x", author_id="u")

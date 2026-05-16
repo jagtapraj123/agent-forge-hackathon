@@ -1,48 +1,97 @@
-"""Ticket state + Butterbase — all agent mutations go through this module."""
+"""Ticket state — Butterbase when configured, else in-process list."""
 
 from __future__ import annotations
 
+import base64
+import logging
+import os
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 
-# Shared package path (editable install preferred in production)
 _SHARED = Path(__file__).resolve().parents[1] / "shared"
 if str(_SHARED) not in sys.path:
     sys.path.insert(0, str(_SHARED))
 
 from butterbase import (  # noqa: E402
     ButterbaseClient,
+    butterbase_configured,
     ticket_to_row,
 )
 from schemas import ReproArtifact, Ticket  # noqa: E402
 
+logger = logging.getLogger(__name__)
+
+Backend = Literal["memory", "butterbase"]
+
+_TICKETS: dict[UUID, Ticket] = {}
+
+
+def _use_memory_backend(explicit: Optional[str] = None) -> bool:
+    mode = (explicit or os.environ.get("TICKET_STORE", "")).strip().lower()
+    if mode == "memory":
+        return True
+    if mode == "butterbase":
+        return False
+    return not butterbase_configured()
+
 
 class TicketMemory:
-    """Persist and load tickets via Butterbase. Sole mutation surface for agents."""
+    """Persist and load tickets. Sole mutation surface for agents."""
 
-    def __init__(self, client: ButterbaseClient | None = None) -> None:
-        self._bb = client or ButterbaseClient()
+    def __init__(
+        self,
+        client: ButterbaseClient | None = None,
+        *,
+        backend: Optional[Backend] = None,
+    ) -> None:
+        if client is not None:
+            self._backend: Backend = "butterbase"
+            self._bb = client
+        elif _use_memory_backend(backend):
+            self._backend = "memory"
+            self._bb = None
+            logger.info("TicketMemory: in-memory store (Butterbase not configured)")
+        else:
+            self._backend = "butterbase"
+            self._bb = ButterbaseClient()
+
+    @property
+    def backend(self) -> Backend:
+        return self._backend
 
     async def create(self, ticket: Ticket) -> Ticket:
-        """Insert a new ticket (ingestion → pipeline entry)."""
-        return await self._bb.insert_ticket(ticket)
+        if self._backend == "memory":
+            _TICKETS[ticket.id] = ticket.model_copy(deep=True)
+            return ticket
+        return await self._bb.insert_ticket(ticket)  # type: ignore[union-attr]
 
     async def get(self, ticket_id: UUID) -> Optional[Ticket]:
-        return await self._bb.get_ticket(ticket_id)
+        if self._backend == "memory":
+            t = _TICKETS.get(ticket_id)
+            return t.model_copy(deep=True) if t else None
+        return await self._bb.get_ticket(ticket_id)  # type: ignore[union-attr]
 
     async def save(self, ticket: Ticket) -> Ticket:
-        """Upsert ticket state after an agent stage completes."""
         ticket.touch()
+        if self._backend == "memory":
+            _TICKETS[ticket.id] = ticket.model_copy(deep=True)
+            return ticket
+
         fields = ticket_to_row(ticket)
-        # id + created_at are immutable on update
         fields.pop("created_at", None)
-        return await self._bb.update_ticket(ticket.id, fields)
+        return await self._bb.update_ticket(ticket.id, fields)  # type: ignore[union-attr]
 
     async def list_recent(self, limit: int = 50) -> list[Ticket]:
-        """Last N tickets — Triage Agent dedupe embedding similarity."""
-        return await self._bb.list_tickets(limit=limit)
+        if self._backend == "memory":
+            ordered = sorted(
+                _TICKETS.values(),
+                key=lambda t: t.created_at,
+                reverse=True,
+            )
+            return [t.model_copy(deep=True) for t in ordered[:limit]]
+        return await self._bb.list_tickets(limit=limit)  # type: ignore[union-attr]
 
     async def mark_failed(self, ticket: Ticket, reason: str) -> Ticket:
         ticket.status = "failed"
@@ -57,23 +106,27 @@ class TicketMemory:
         content: bytes,
         content_type: str = "image/png",
     ) -> str:
-        """Upload screenshot to Butterbase storage; returns objectId."""
+        if self._backend == "memory":
+            b64 = base64.standard_b64encode(content).decode("ascii")
+            return f"data:{content_type};base64,{b64}"
+
         filename = f"repro/{ticket_id}/step_{step_index}.png"
-        return await self._bb.upload_bytes(
+        return await self._bb.upload_bytes(  # type: ignore[union-attr]
             filename=filename,
             content=content,
             content_type=content_type,
             public=True,
         )
 
-    async def resolve_artifact_urls(
-        self, artifact: ReproArtifact
-    ) -> list[str]:
-        """Resolve storage objectIds → presigned download URLs for PR/dashboard."""
+    async def resolve_artifact_urls(self, artifact: ReproArtifact) -> list[str]:
         urls: list[str] = []
         for object_id in artifact.screenshots:
-            if object_id.startswith("http"):
+            if object_id.startswith(("http://", "https://", "data:")):
+                urls.append(object_id)
+            elif self._backend == "memory":
                 urls.append(object_id)
             else:
-                urls.append(await self._bb.get_download_url(object_id))
+                urls.append(
+                    await self._bb.get_download_url(object_id)  # type: ignore[union-attr]
+                )
         return urls
