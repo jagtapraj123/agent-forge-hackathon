@@ -1,4 +1,10 @@
-from butterbase import ButterbaseClient, ButterbaseError, row_to_ticket, ticket_to_row
+from butterbase import (
+    ButterbaseClient,
+    ButterbaseError,
+    butterbase_configured,
+    row_to_ticket,
+    ticket_to_row,
+)
 from llm import TokenRouterClient
 from schemas import (
     ActionStep,
@@ -16,6 +22,7 @@ __all__ = [
     "ActionStep",
     "ButterbaseClient",
     "ButterbaseError",
+    "butterbase_configured",
     "Patch",
     "ReproArtifact",
     "ReproPlan",

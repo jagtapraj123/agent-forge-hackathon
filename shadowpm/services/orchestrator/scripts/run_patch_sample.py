@@ -25,21 +25,9 @@ if _env.exists():
             os.environ.setdefault(k.strip(), v.strip())
 
 from agents.patch import patch_ticket  # noqa: E402
+from memory import TicketMemory  # noqa: E402
 from repro_samples import ORDERFLOW_CREATE_ORDER_REPRO  # noqa: E402
 from schemas import ReproArtifact, Ticket  # noqa: E402
-
-
-class InMemoryMemory:
-    async def resolve_artifact_urls(self, artifact):
-        return ["https://example.com/screenshot.png"]
-
-    async def save(self, ticket):
-        return ticket
-
-    async def mark_failed(self, ticket, reason: str):
-        ticket.status = "failed"
-        ticket.failure_reason = reason
-        return ticket
 
 
 async def main() -> int:
@@ -62,9 +50,9 @@ async def main() -> int:
         ),
     )
 
-    memory = InMemoryMemory()
-    print("→ Running Patch Agent (Expert Panel + build + PR) …")
-    result = await patch_ticket(ticket, memory)  # type: ignore[arg-type]
+    memory = TicketMemory()
+    print(f"→ Running Patch Agent (store={memory.backend}) …")
+    result = await patch_ticket(ticket, memory)
 
     print(f"  status: {result.status}")
     if result.patch:

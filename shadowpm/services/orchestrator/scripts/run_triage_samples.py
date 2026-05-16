@@ -7,8 +7,6 @@ import asyncio
 import os
 import sys
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
-
 # Paths: orchestrator + shared
 _ORCH = Path(__file__).resolve().parents[1]
 _SHARED = _ORCH.parent / "shared"
@@ -31,40 +29,11 @@ from memory import TicketMemory  # noqa: E402
 from samples import SAMPLE_COMPLAINTS, sample_to_ticket  # noqa: E402
 
 
-class InMemoryMemory(TicketMemory):
-    """TicketMemory backed by an in-memory store (no Butterbase required)."""
-
-    def __init__(self) -> None:
-        super().__init__(client=MagicMock())
-        self._store: dict = {}
-
-    async def create(self, ticket):
-        self._store[ticket.id] = ticket.model_copy(deep=True)
-        return ticket
-
-    async def get(self, ticket_id):
-        t = self._store.get(ticket_id)
-        return t.model_copy(deep=True) if t else None
-
-    async def save(self, ticket):
-        self._store[ticket.id] = ticket.model_copy(deep=True)
-        return ticket
-
-    async def list_recent(self, limit: int = 50):
-        tickets = sorted(
-            self._store.values(),
-            key=lambda t: t.created_at,
-            reverse=True,
-        )
-        return [t.model_copy(deep=True) for t in tickets[:limit]]
-
-
 async def main() -> int:
     llm = TokenRouterClient()
     mode = "live (TokenRouter glm-5.1)" if llm.configured else "mock (offline heuristics)"
-    print(f"ShadowPM Triage — {mode}\n")
-
-    memory = InMemoryMemory()
+    memory = TicketMemory()
+    print(f"ShadowPM Triage — {mode} (store={memory.backend})\n")
     passed = 0
     failed = 0
 
