@@ -1,4 +1,4 @@
-"""Patch Agent — Qoder Expert Panel + Qwen3-Coder → branch + PR."""
+"""Patch Agent — Qoder CLI → branch + PR."""
 
 from __future__ import annotations
 
@@ -22,12 +22,12 @@ from github_client import (  # noqa: E402
 )
 from memory import TicketMemory  # noqa: E402
 from patch_runner import (  # noqa: E402
-    apply_patch_plan,
-    collect_file_snippets,
-    default_context_files,
+    PatchValidationError,
+    changed_files,
     run_tests,
+    validate_qoder_changes,
 )
-from qoder_client import expert_panel_patch_plan  # noqa: E402
+from qoder_client import QoderExecutionError, run_qoder_bug_fix  # noqa: E402
 from schemas import Patch, Ticket  # noqa: E402
 from target_app import REPO_ROOT  # noqa: E402
 
@@ -75,32 +75,29 @@ async def patch_ticket(
         return await memory.mark_failed(ticket, "Monorepo git root not found")
 
     repro_ctx = _repro_context(ticket)
-    snippets = collect_file_snippets(
-        repo_root, default_context_files(repo_root)
-    )
     tree = subprocess_tree(repo_root)
-
-    from llm import TokenRouterClient
-
-    plan = await expert_panel_patch_plan(
-        complaint=ticket.raw_text,
-        repro_context=repro_ctx,
-        repo_tree=tree,
-        file_snippets=snippets,
-        llm=TokenRouterClient(),
-    )
 
     branch = f"shadowpm/fix-{str(ticket.id)[:8]}"
     git_create_branch(repo_root, branch)
 
-    written = apply_patch_plan(repo_root, plan)
-    tests_passed = await run_tests(repo_root, plan)
+    baseline = set(changed_files(repo_root))
+    try:
+        qoder_result = await run_qoder_bug_fix(
+            repo_root=repo_root,
+            complaint=ticket.raw_text,
+            repro_context=repro_ctx,
+            repo_tree=tree,
+            settings=settings,
+        )
+        written = validate_qoder_changes(repo_root, baseline=baseline)
+    except (QoderExecutionError, PatchValidationError) as exc:
+        return await memory.mark_failed(ticket, f"Patch failed: {exc}")
+
+    tests_passed = await run_tests(repo_root)
     if not tests_passed:
-        subprocess_run_quiet(["git", "checkout", "main"], repo_root)
-        subprocess_run_quiet(["git", "reset", "--hard"], repo_root)
         return await memory.mark_failed(ticket, "Target repo tests failed — patch rejected")
 
-    commit_msg = f"fix(shadowpm): {plan.summary[:72]}"
+    commit_msg = f"fix(shadowpm): {qoder_result.summary[:72]}"
     git_commit_paths(repo_root, written, commit_msg)
     diff, files_changed = git_diff_stat(repo_root)
 
@@ -113,7 +110,7 @@ async def patch_ticket(
         console_errors=ticket.repro_artifact.console_errors,  # type: ignore[union-attr]
         network_failures=ticket.repro_artifact.network_failures,  # type: ignore[union-attr]
         failing_selector=ticket.repro_artifact.failing_selector,  # type: ignore[union-attr]
-        patch_summary=plan.summary,
+        patch_summary=qoder_result.summary,
     )
 
     gh = GitHubClient()
@@ -127,7 +124,7 @@ async def patch_ticket(
         repo_url=settings.target_repo_url,
         branch=branch,
         base="main",
-        title=f"[ShadowPM] {plan.summary[:60]}",
+        title=f"[ShadowPM] {qoder_result.summary[:60]}",
         body=pr_body,
     )
 
@@ -153,12 +150,6 @@ def subprocess_tree(repo_root: Path, *, limit: int = 80) -> str:
     )
     lines = result.stdout.splitlines()[:limit]
     return "\n".join(lines)
-
-
-def subprocess_run_quiet(cmd: list[str], cwd: Path) -> None:
-    import subprocess
-
-    subprocess.run(cmd, cwd=cwd, capture_output=True)
 
 
 @agent.reasoner()

@@ -50,6 +50,12 @@ class OrchestratorSettings(BaseSettings):
     repro_headed_pause_ms: int = Field(
         default=8000, validation_alias="REPRO_HEADED_PAUSE_MS"
     )
+    qoder_personal_access_token: str = Field(
+        default="", validation_alias="QODER_PERSONAL_ACCESS_TOKEN"
+    )
+    qoder_cli_bin: str = Field(default="qodercli", validation_alias="QODER_CLI_BIN")
+    qoder_model: str = Field(default="auto", validation_alias="QODER_MODEL")
+    qoder_max_turns: int = Field(default=12, validation_alias="QODER_MAX_TURNS")
 
     @field_validator(
         "target_staging_url",
@@ -63,7 +69,14 @@ class OrchestratorSettings(BaseSettings):
             return None  # let Field(default=...) apply
         return value
 
-    @field_validator("github_token", "github_default_branch", mode="before")
+    @field_validator(
+        "github_token",
+        "github_default_branch",
+        "qoder_personal_access_token",
+        "qoder_cli_bin",
+        "qoder_model",
+        mode="before",
+    )
     @classmethod
     def empty_optional_str(cls, value: object) -> str:
         if value is None:
