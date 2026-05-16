@@ -1,15 +1,7 @@
-import type { OrderStatus } from "@prisma/client";
+import type { OrderStatus } from "./types";
+import { ORDER_STATUSES } from "./types";
 
-export const ORDER_STATUSES: OrderStatus[] = [
-  "ordered",
-  "backorder",
-  "available",
-  "packed",
-  "shipped",
-  "delivered",
-  "returned",
-  "cancelled",
-];
+export { ORDER_STATUSES };
 
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   ordered: "Ordered",
@@ -22,7 +14,6 @@ export const STATUS_LABELS: Record<OrderStatus, string> = {
   cancelled: "Cancelled",
 };
 
-/** Forward-only transitions; cancelled is allowed from any non-terminal state. */
 export const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   ordered: ["available", "backorder", "cancelled"],
   backorder: ["available", "cancelled"],

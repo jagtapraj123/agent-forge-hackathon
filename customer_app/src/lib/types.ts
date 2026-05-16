@@ -1,4 +1,29 @@
-import type { Order, OrderStatus } from "@prisma/client";
+export const ORDER_STATUSES = [
+  "ordered",
+  "available",
+  "backorder",
+  "packed",
+  "shipped",
+  "delivered",
+  "returned",
+  "cancelled",
+] as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export type Order = {
+  id: string;
+  customerName: string;
+  customerEmail: string;
+  shippingAddress: string;
+  sku: string;
+  quantity: number;
+  unitPrice: number;
+  shippingMethod: string;
+  status: OrderStatus;
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 export type OrderDto = Order & { lineTotal: number };
 

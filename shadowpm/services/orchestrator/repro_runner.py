@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import re
+import sys
 from dataclasses import dataclass, field
 from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
 
 from actionbook_client import ActionbookClient
 from config import OrchestratorSettings
@@ -26,18 +30,21 @@ class ReproRunResult:
 
 
 class ReproRunner:
-    """Headless Playwright runner with optional Actionbook selector resolution."""
+    """Playwright repro runner with optional Actionbook selector resolution."""
 
     def __init__(
         self,
         *,
         actionbook: ActionbookClient | None = None,
         settings: OrchestratorSettings | None = None,
-        headless: bool = True,
+        headless: bool | None = None,
     ) -> None:
         self._actionbook = actionbook or ActionbookClient()
         self._settings = settings or OrchestratorSettings()
-        self._headless = headless
+        if headless is None:
+            self._headless = not self._settings.repro_headed
+        else:
+            self._headless = headless
 
     async def run(
         self,
@@ -60,7 +67,27 @@ class ReproRunner:
         current_url = plan.target_url
 
         async with async_playwright() as playwright:
-            browser = await playwright.chromium.launch(headless=self._headless)
+            launch_opts: dict[str, Any] = {"headless": self._headless}
+            if not self._headless and self._settings.repro_slow_mo_ms > 0:
+                launch_opts["slow_mo"] = self._settings.repro_slow_mo_ms
+            # Prefer system Chrome on macOS — clearer window than bundled headless shell
+            if not self._headless and sys.platform == "darwin":
+                launch_opts["channel"] = "chrome"
+            logger.info(
+                "Playwright repro launch headless=%s opts=%s",
+                self._headless,
+                {k: v for k, v in launch_opts.items() if k != "args"},
+            )
+            try:
+                browser = await playwright.chromium.launch(**launch_opts)
+            except Exception:
+                if launch_opts.pop("channel", None):
+                    logger.warning(
+                        "Chrome channel unavailable — falling back to Playwright Chromium"
+                    )
+                    browser = await playwright.chromium.launch(**launch_opts)
+                else:
+                    raise
             context = await browser.new_context(
                 viewport={"width": 1280, "height": 720},
                 ignore_https_errors=True,
@@ -110,6 +137,13 @@ class ReproRunner:
                         failing_selector=step_fail,
                     )
                 )
+
+            if not self._headless and self._settings.repro_headed_pause_ms > 0:
+                logger.info(
+                    "Headed repro — leaving window open for %dms",
+                    self._settings.repro_headed_pause_ms,
+                )
+                await page.wait_for_timeout(self._settings.repro_headed_pause_ms)
 
             await browser.close()
 

@@ -44,6 +44,9 @@ out/
 *.db
 *.db-journal
 
+# --- ShadowPM local ticket store (in-memory → dashboard sync) ---
+shadowpm/data/tickets.json
+
 # --- Butterbase CLI (local credentials) ---
 .butterbase/config.json
 **/.butterbase/config.json

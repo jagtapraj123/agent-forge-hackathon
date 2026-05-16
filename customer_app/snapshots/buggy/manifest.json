@@ -1,0 +1,4 @@
+{
+  "description": "Frozen buggy OrderFlow snapshot — restored on every npm run dev",
+  "files": ["src/components/CreateOrderForm.tsx"]
+}

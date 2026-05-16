@@ -20,4 +20,6 @@ npm run dev
 
 Open http://localhost:3001 (OrderFlow stays on :3000).
 
-Realtime uses Butterbase WebSocket via `/api/realtime-config` (server-only key, same-origin).
+**Without Butterbase:** reads `shadowpm/data/tickets.json` (written by the Slack bot / pipeline) and polls every 3s.
+
+**With Butterbase:** realtime WebSocket via `/api/realtime-config`.

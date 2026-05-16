@@ -40,8 +40,14 @@ async def run_pipeline(
         await _say(f"Stopped: {ticket.failure_reason or 'dropped or duplicate'}")
         return ticket
 
-    await _say("🎭 Repro started…")
-    ticket = await repro_ticket(ticket, memory)
+    if settings.repro_headed:
+        await _say(
+            "🎭 Repro started — a Chromium window will open on this machine; "
+            "watch it fill the form and submit."
+        )
+    else:
+        await _say("🎭 Repro started…")
+    ticket = await repro_ticket(ticket, memory, settings=settings)
     if ticket.status == "failed":
         await _say(f"Repro failed: {ticket.failure_reason}")
         return ticket

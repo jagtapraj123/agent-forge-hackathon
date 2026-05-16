@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { OrderStatus } from "@prisma/client";
+import type { OrderStatus } from "@/lib/types";
 import {
   getNextStatuses,
   STATUS_LABELS,

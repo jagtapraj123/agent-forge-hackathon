@@ -3,12 +3,16 @@
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from target_app import CUSTOMER_APP_DIR, DEFAULT_STAGING_URL, DEFAULT_TARGET_REPO_URL
+from target_app import CUSTOMER_APP_DIR, DEFAULT_STAGING_URL, DEFAULT_TARGET_REPO_URL, REPO_ROOT
+
+SHADOWPM_ENV_FILE = REPO_ROOT / "shadowpm" / ".env"
 
 
 class OrchestratorSettings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", extra="ignore", populate_by_name=True
+        env_file=str(SHADOWPM_ENV_FILE) if SHADOWPM_ENV_FILE.is_file() else None,
+        extra="ignore",
+        populate_by_name=True,
     )
 
     target_staging_url: str = Field(
@@ -38,6 +42,14 @@ class OrchestratorSettings(BaseSettings):
     )
     github_token: str = Field(default="", validation_alias="GITHUB_TOKEN")
     github_default_branch: str = Field(default="main", validation_alias="GITHUB_DEFAULT_BRANCH")
+    # Visible Chromium during repro (Slack pipeline, run_repro_sample, etc.)
+    repro_headed: bool = Field(default=False, validation_alias="REPRO_HEADED")
+    # Slow down headed runs so steps are easy to follow (ms between actions)
+    repro_slow_mo_ms: int = Field(default=400, validation_alias="REPRO_SLOW_MO_MS")
+    # Keep the browser open after repro so you can see the final state
+    repro_headed_pause_ms: int = Field(
+        default=8000, validation_alias="REPRO_HEADED_PAUSE_MS"
+    )
 
     @field_validator(
         "target_staging_url",

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { TicketCard } from "@/components/ticket-card";
 import { PIPELINE_STAGES, type TicketRow } from "@/lib/types";
+import type { TicketStore } from "@/lib/tickets";
 
 type RealtimeMsg = {
   type?: string;
@@ -24,7 +25,13 @@ function groupByStage(tickets: TicketRow[]) {
   return map;
 }
 
-export function PipelineBoard({ initialTickets }: { initialTickets: TicketRow[] }) {
+export function PipelineBoard({
+  initialTickets,
+  store,
+}: {
+  initialTickets: TicketRow[];
+  store: TicketStore;
+}) {
   const [tickets, setTickets] = useState(initialTickets);
   const [live, setLive] = useState(false);
 
@@ -45,6 +52,24 @@ export function PipelineBoard({ initialTickets }: { initialTickets: TicketRow[] 
   }, [initialTickets]);
 
   useEffect(() => {
+    if (store === "memory") {
+      setLive(true);
+      const poll = async () => {
+        try {
+          const res = await fetch("/api/tickets");
+          const data = await res.json();
+          if (Array.isArray(data.tickets)) {
+            setTickets(data.tickets);
+          }
+        } catch {
+          setLive(false);
+        }
+      };
+      poll();
+      const id = setInterval(poll, 3000);
+      return () => clearInterval(id);
+    }
+
     let ws: WebSocket | null = null;
     let cancelled = false;
 
@@ -67,7 +92,7 @@ export function PipelineBoard({ initialTickets }: { initialTickets: TicketRow[] 
           const row = msg.record ?? msg.old_record;
           if (row?.id) upsert(row);
         } catch {
-          /* ignore malformed */
+          /* ignore */
         }
       };
     })();
@@ -76,10 +101,19 @@ export function PipelineBoard({ initialTickets }: { initialTickets: TicketRow[] 
       cancelled = true;
       ws?.close();
     };
-  }, [upsert]);
+  }, [store, upsert]);
 
   const grouped = groupByStage(tickets);
   const failed = grouped.get("failed") ?? [];
+
+  const liveLabel =
+    store === "memory"
+      ? live
+        ? "Live — polling local ticket store (3s)"
+        : "Local store — waiting for tickets"
+      : live
+        ? "Live — Butterbase realtime"
+        : "Static — configure Butterbase for live updates";
 
   return (
     <>
@@ -87,7 +121,7 @@ export function PipelineBoard({ initialTickets }: { initialTickets: TicketRow[] 
         <span
           className={`h-2 w-2 rounded-full ${live ? "bg-emerald-400 animate-pulse" : "bg-slate-500"}`}
         />
-        {live ? "Live — Butterbase realtime" : "Static — configure Butterbase for live updates"}
+        {liveLabel}
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-5">

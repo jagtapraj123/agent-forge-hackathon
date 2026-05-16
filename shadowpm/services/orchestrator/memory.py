@@ -1,4 +1,4 @@
-"""Ticket state — Butterbase when configured, else in-process list."""
+"""Ticket state — Butterbase when configured, else in-process list + JSON file."""
 
 from __future__ import annotations
 
@@ -17,15 +17,18 @@ if str(_SHARED) not in sys.path:
 from butterbase import (  # noqa: E402
     ButterbaseClient,
     butterbase_configured,
+    row_to_ticket,
     ticket_to_row,
 )
 from schemas import ReproArtifact, Ticket  # noqa: E402
+from ticket_store_file import load_tickets, persist_tickets  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
 Backend = Literal["memory", "butterbase"]
 
 _TICKETS: dict[UUID, Ticket] = {}
+_hydrated = False
 
 
 def _use_memory_backend(explicit: Optional[str] = None) -> bool:
@@ -35,6 +38,23 @@ def _use_memory_backend(explicit: Optional[str] = None) -> bool:
     if mode == "butterbase":
         return False
     return not butterbase_configured()
+
+
+def _ensure_hydrated() -> None:
+    global _hydrated
+    if _hydrated:
+        return
+    _hydrated = True
+    if _TICKETS:
+        return
+    loaded = load_tickets(from_row=row_to_ticket)
+    _TICKETS.update(loaded)
+    if loaded:
+        logger.info("TicketMemory: loaded %d tickets from file", len(loaded))
+
+
+def _sync_memory_file() -> None:
+    persist_tickets(_TICKETS, to_row=ticket_to_row)
 
 
 class TicketMemory:
@@ -52,6 +72,7 @@ class TicketMemory:
         elif _use_memory_backend(backend):
             self._backend = "memory"
             self._bb = None
+            _ensure_hydrated()
             logger.info("TicketMemory: in-memory store (Butterbase not configured)")
         else:
             self._backend = "butterbase"
@@ -63,12 +84,15 @@ class TicketMemory:
 
     async def create(self, ticket: Ticket) -> Ticket:
         if self._backend == "memory":
+            _ensure_hydrated()
             _TICKETS[ticket.id] = ticket.model_copy(deep=True)
+            _sync_memory_file()
             return ticket
         return await self._bb.insert_ticket(ticket)  # type: ignore[union-attr]
 
     async def get(self, ticket_id: UUID) -> Optional[Ticket]:
         if self._backend == "memory":
+            _ensure_hydrated()
             t = _TICKETS.get(ticket_id)
             return t.model_copy(deep=True) if t else None
         return await self._bb.get_ticket(ticket_id)  # type: ignore[union-attr]
@@ -76,7 +100,9 @@ class TicketMemory:
     async def save(self, ticket: Ticket) -> Ticket:
         ticket.touch()
         if self._backend == "memory":
+            _ensure_hydrated()
             _TICKETS[ticket.id] = ticket.model_copy(deep=True)
+            _sync_memory_file()
             return ticket
 
         fields = ticket_to_row(ticket)
@@ -85,6 +111,7 @@ class TicketMemory:
 
     async def list_recent(self, limit: int = 50) -> list[Ticket]:
         if self._backend == "memory":
+            _ensure_hydrated()
             ordered = sorted(
                 _TICKETS.values(),
                 key=lambda t: t.created_at,

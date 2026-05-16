@@ -43,8 +43,23 @@ export function CreateOrderForm({ onCreated }: Props) {
     setError(null);
     setSuccess(null);
 
+    const quantity = parseInt(form.quantity.trim(), 10);
+    const unitPrice = parseFloat(form.unitPrice.trim());
+
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      setError("Quantity must be a whole number of at least 1.");
+      setLoading(false);
+      return;
+    }
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+      setError("Unit price must be a valid number (e.g. 10 or 10.50).");
+      setLoading(false);
+      return;
+    }
+
     try {
-      const res = await fetch("/api/orders", {
+      // BUG(shadowpm-demo): wrong path — POST /api/orders is correct
+      const res = await fetch("/api/order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -52,8 +67,8 @@ export function CreateOrderForm({ onCreated }: Props) {
           customerEmail: form.customerEmail,
           shippingAddress: form.shippingAddress,
           sku: form.sku,
-          quantity: Number(form.quantity),
-          unitPrice: Number(form.unitPrice),
+          quantity,
+          unitPrice,
           shippingMethod: form.shippingMethod,
         }),
       });
@@ -72,7 +87,7 @@ export function CreateOrderForm({ onCreated }: Props) {
   }
 
   return (
-    <form className="card" onSubmit={handleSubmit}>
+    <form className="card" noValidate onSubmit={handleSubmit}>
       <h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>New order</h2>
 
       {error && <div className="alert alert-error">{error}</div>}
@@ -121,9 +136,10 @@ export function CreateOrderForm({ onCreated }: Props) {
           <label htmlFor="quantity">Quantity</label>
           <input
             id="quantity"
-            type="number"
-            min={1}
+            type="text"
+            inputMode="numeric"
             required
+            placeholder="1"
             value={form.quantity}
             onChange={(e) => set({ quantity: e.target.value })}
           />
@@ -132,10 +148,10 @@ export function CreateOrderForm({ onCreated }: Props) {
           <label htmlFor="unitPrice">Unit price ($)</label>
           <input
             id="unitPrice"
-            type="number"
-            min={0}
-            step="0.01"
+            type="text"
+            inputMode="decimal"
             required
+            placeholder="10.00"
             value={form.unitPrice}
             onChange={(e) => set({ unitPrice: e.target.value })}
           />

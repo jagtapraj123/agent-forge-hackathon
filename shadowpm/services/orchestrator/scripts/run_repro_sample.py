@@ -72,7 +72,9 @@ async def main() -> int:
     )
 
     memory = TicketMemory()
-    runner = ReproRunner(settings=settings, headless=True)
+    runner = ReproRunner(settings=settings)
+    if settings.repro_headed:
+        print("  (headed mode — Chromium window will open)")
 
     print("→ Running Playwright repro on /sales …")
     result = await repro_ticket(ticket, memory, settings=settings, runner=runner)
