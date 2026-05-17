@@ -59,7 +59,7 @@ export function CreateOrderForm({ onCreated }: Props) {
 
     try {
       // BUG(shadowpm-demo): wrong path — POST /api/orders is correct
-      const res = await fetch("/api/order", {
+      const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
