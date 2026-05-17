@@ -168,7 +168,8 @@ def create_app(client: Optional[AsyncWebClient] = None) -> AsyncApp:
                         pr_line = f"📬 *Pull request opened:* {result.patch.pr_url}"
                     else:
                         pr_line = (
-                            "📬 *PR request sent* (local fix only — not pushed to GitHub)\n"
+                            "📬 *Fix applied in place* on your checked-out branch "
+                            "(OrderFlow should hot-reload if `npm run dev` is running)\n"
                             f"Draft compare: {result.patch.pr_url}"
                         )
                     await client.chat_postMessage(

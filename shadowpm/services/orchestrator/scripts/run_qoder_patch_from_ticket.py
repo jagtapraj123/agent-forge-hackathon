@@ -99,7 +99,10 @@ async def main() -> int:
         return 1
 
     print(f"\nRunning Qoder patch stage for:\n  {_describe_ticket(ticket)}")
-    print("This will let Qoder edit customer_app/, run the build, and create a PR/compare URL.\n")
+    print(
+        "This will let Qoder edit customer_app/ in place on your current branch, "
+        "run the build, and record a PR/compare URL.\n"
+    )
 
     result = await patch_ticket(ticket, memory)
     print(f"Final status: {result.status}")

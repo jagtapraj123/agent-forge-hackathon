@@ -1,6 +1,6 @@
 """Orchestrator environment settings."""
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from target_app import CUSTOMER_APP_DIR, DEFAULT_STAGING_URL, DEFAULT_TARGET_REPO_URL, REPO_ROOT
@@ -56,7 +56,11 @@ class OrchestratorSettings(BaseSettings):
         default=8000, validation_alias="REPRO_HEADED_PAUSE_MS"
     )
     qoder_personal_access_token: str = Field(
-        default="", validation_alias="QODER_PERSONAL_ACCESS_TOKEN"
+        default="",
+        validation_alias=AliasChoices(
+            "QODER_PERSONAL_ACCESS_TOKEN",
+            "QODER_API_KEY",
+        ),
     )
     qoder_cli_bin: str = Field(default="qodercli", validation_alias="QODER_CLI_BIN")
     qoder_model: str = Field(default="auto", validation_alias="QODER_MODEL")

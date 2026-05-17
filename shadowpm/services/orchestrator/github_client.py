@@ -83,7 +83,30 @@ class GitHubClient:
             return response.json()["html_url"]
 
 
+def git_current_branch(repo_root: Path) -> str:
+    result = subprocess.run(
+        ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout.strip()
+
+
+def git_rev_parse(repo_root: Path, ref: str = "HEAD") -> str:
+    result = subprocess.run(
+        ["git", "rev-parse", ref],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout.strip()
+
+
 def git_create_branch(repo_root: Path, branch: str, base: str = "main") -> None:
+    """Checkout base and create branch (used only when isolating a remote PR branch)."""
     subprocess.run(
         ["git", "checkout", base],
         cwd=repo_root,
@@ -98,30 +121,64 @@ def git_create_branch(repo_root: Path, branch: str, base: str = "main") -> None:
     )
 
 
-def git_commit_paths(repo_root: Path, paths: list[str], message: str) -> str:
-    """Stage only the listed repo-relative paths (never `git add -A`)."""
-    for path in paths:
-        subprocess.run(["git", "add", "--", path], cwd=repo_root, check=True, capture_output=True)
-    result = subprocess.run(
-        ["git", "status", "--porcelain"],
-        cwd=repo_root,
-        capture_output=True,
-        text=True,
-    )
-    if not result.stdout.strip():
-        return ""
+def git_branch_at_head(repo_root: Path, branch: str) -> None:
+    """Create or move branch ref at HEAD without changing the checked-out branch."""
     subprocess.run(
-        ["git", "commit", "-m", message],
+        ["git", "branch", "-f", branch, "HEAD"],
         cwd=repo_root,
         check=True,
         capture_output=True,
     )
+
+
+def _git_commit_env() -> dict[str, str]:
+    import os
+
+    env = os.environ.copy()
+    env.setdefault("GIT_AUTHOR_NAME", "ShadowPM")
+    env.setdefault("GIT_AUTHOR_EMAIL", "shadowpm@local")
+    env.setdefault("GIT_COMMITTER_NAME", env["GIT_AUTHOR_NAME"])
+    env.setdefault("GIT_COMMITTER_EMAIL", env["GIT_AUTHOR_EMAIL"])
+    return env
+
+
+def git_commit_paths(repo_root: Path, paths: list[str], message: str) -> str:
+    """Stage only the listed repo-relative paths (never `git add -A`)."""
+    env = _git_commit_env()
+    for path in paths:
+        subprocess.run(
+            ["git", "add", "--", path],
+            cwd=repo_root,
+            check=True,
+            capture_output=True,
+            env=env,
+        )
+    staged = subprocess.run(
+        ["git", "diff", "--cached", "--name-only"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    if not staged.stdout.strip():
+        return ""
+    commit = subprocess.run(
+        ["git", "commit", "-m", message],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    if commit.returncode != 0:
+        detail = (commit.stderr or commit.stdout or "git commit failed").strip()
+        raise RuntimeError(detail)
     return subprocess.run(
         ["git", "rev-parse", "HEAD"],
         cwd=repo_root,
         check=True,
         capture_output=True,
         text=True,
+        env=env,
     ).stdout.strip()
 
 
@@ -134,7 +191,20 @@ def git_push(repo_root: Path, branch: str, remote: str = "origin") -> None:
     )
 
 
+def git_push_ref(repo_root: Path, refspec: str, remote: str = "origin") -> None:
+    """Push without checking out another branch (e.g. HEAD:shadowpm/fix-abc)."""
+    subprocess.run(
+        ["git", "push", "-u", remote, refspec],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+    )
+
+
 def git_diff_stat(repo_root: Path, base: str = "main") -> tuple[str, list[str]]:
+    current = git_current_branch(repo_root)
+    if current == base:
+        return _git_diff_last_commit(repo_root)
     files = subprocess.run(
         ["git", "diff", "--name-only", base, "HEAD"],
         cwd=repo_root,
@@ -144,6 +214,23 @@ def git_diff_stat(repo_root: Path, base: str = "main") -> tuple[str, list[str]]:
     changed = [f.strip() for f in files.stdout.splitlines() if f.strip()]
     full_diff = subprocess.run(
         ["git", "diff", base, "HEAD"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+    )
+    return full_diff.stdout, changed
+
+
+def _git_diff_last_commit(repo_root: Path) -> tuple[str, list[str]]:
+    files = subprocess.run(
+        ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+    )
+    changed = [f.strip() for f in files.stdout.splitlines() if f.strip()]
+    full_diff = subprocess.run(
+        ["git", "show", "HEAD", "--no-color"],
         cwd=repo_root,
         capture_output=True,
         text=True,

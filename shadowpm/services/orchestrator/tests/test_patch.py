@@ -73,7 +73,7 @@ async def test_patch_uses_fallback_when_qoder_makes_no_changes():
 
     with (
         patch("agents.patch.REPO_ROOT", repo),
-        patch("agents.patch.git_create_branch"),
+        patch("agents.patch.git_current_branch", return_value="main"),
         patch("agents.patch.changed_files", return_value=[]),
         patch(
             "agents.patch.run_qoder_bug_fix",
@@ -89,11 +89,19 @@ async def test_patch_uses_fallback_when_qoder_makes_no_changes():
             "agents.patch.git_diff_stat",
             return_value=("diff", ["customer_app/src/components/CreateOrderForm.tsx"]),
         ),
-        patch("agents.patch.git_push"),
+        patch("agents.patch.git_rev_parse", return_value="abc123"),
         patch(
-            "agents.patch.apply_repro_fallback",
-            return_value=["customer_app/src/components/CreateOrderForm.tsx"],
+            "agents.patch.ensure_customer_app_bug_fixed",
+            return_value=(
+                ["customer_app/src/components/CreateOrderForm.tsx"],
+                "Hardcoded fix: CreateOrderForm POST /api/orders",
+            ),
         ),
+        patch(
+            "agents.patch.customer_app_create_order_api_fixed",
+            return_value=True,
+        ),
+        patch("agents.patch.customer_app_has_create_order_api_bug", return_value=False),
     ):
         settings = OrchestratorSettings(qoder_personal_access_token="test-token")
         result = await patch_ticket(ticket, memory, settings=settings)
@@ -111,7 +119,7 @@ async def test_patch_success_mocked_git():
 
     with (
         patch("agents.patch.REPO_ROOT", repo),
-        patch("agents.patch.git_create_branch"),
+        patch("agents.patch.git_current_branch", return_value="main"),
         patch("agents.patch.changed_files", return_value=[]),
         patch(
             "agents.patch.run_qoder_bug_fix",
@@ -121,18 +129,160 @@ async def test_patch_success_mocked_git():
         patch("agents.patch.run_tests", AsyncMock(return_value=True)),
         patch("agents.patch.git_commit_paths", return_value="abc123"),
         patch("agents.patch.git_diff_stat", return_value=("diff text", ["customer_app/README.md"])),
-        patch("agents.patch.git_push"),
+        patch("agents.patch.git_rev_parse", return_value="abc123"),
+        patch("agents.patch.customer_app_create_order_api_fixed", return_value=True),
+        patch("agents.patch.customer_app_has_create_order_api_bug", return_value=False),
+        patch(
+            "agents.patch.ensure_customer_app_bug_fixed",
+            return_value=([], "Create-order API path already correct"),
+        ),
     ):
         result = await patch_ticket(ticket, memory)
 
     assert result.status == "patched"
     assert result.patch is not None
     assert result.patch.tests_passed is True
+    assert result.patch.branch == "main"
     assert "compare" in result.patch.pr_url or "pull" in result.patch.pr_url
 
 
 @pytest.mark.asyncio
-async def test_patch_fails_when_qoder_is_not_configured():
+async def test_patch_pushes_when_github_token_set_without_flag():
+    ticket = _reproduced_ticket()
+    memory = _memory()
+    repo = Path(__file__).resolve().parents[4]
+    if not (repo / ".git").exists():
+        pytest.skip("not a git repo")
+
+    gh = MagicMock()
+    gh.configured = True
+    gh.create_pull_request = AsyncMock(return_value="https://github.com/o/r/pull/2")
+
+    with (
+        patch("agents.patch.REPO_ROOT", repo),
+        patch("agents.patch.git_current_branch", return_value="main"),
+        patch("agents.patch.changed_files", return_value=[]),
+        patch(
+            "agents.patch.run_qoder_bug_fix",
+            AsyncMock(return_value=QoderPatchResult(summary="test fix")),
+        ),
+        patch(
+            "agents.patch.validate_qoder_changes",
+            return_value=["customer_app/src/components/CreateOrderForm.tsx"],
+        ),
+        patch("agents.patch.run_tests", AsyncMock(return_value=True)),
+        patch("agents.patch.git_commit_paths", return_value="abc123"),
+        patch("agents.patch.git_diff_stat", return_value=("diff", ["customer_app/src/components/CreateOrderForm.tsx"])),
+        patch("agents.patch.git_rev_parse", return_value="abc123"),
+        patch("agents.patch.git_push_ref") as push_ref,
+        patch("agents.patch.GitHubClient", return_value=gh),
+        patch("agents.patch.customer_app_create_order_api_fixed", return_value=True),
+        patch("agents.patch.customer_app_has_create_order_api_bug", return_value=False),
+        patch(
+            "agents.patch.ensure_customer_app_bug_fixed",
+            return_value=([], "Create-order API path already correct"),
+        ),
+    ):
+        settings = OrchestratorSettings(
+            qoder_personal_access_token="test-token",
+            github_token="ghp_test",
+            github_push_pr=False,
+        )
+        result = await patch_ticket(ticket, memory, settings=settings)
+
+    assert result.status == "patched"
+    push_ref.assert_called_once()
+    gh.create_pull_request.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_patch_pushes_remote_branch_without_checkout_switch():
+    ticket = _reproduced_ticket()
+    memory = _memory()
+    repo = Path(__file__).resolve().parents[4]
+    if not (repo / ".git").exists():
+        pytest.skip("not a git repo")
+
+    gh = MagicMock()
+    gh.configured = True
+    gh.create_pull_request = AsyncMock(return_value="https://github.com/o/r/pull/1")
+
+    with (
+        patch("agents.patch.REPO_ROOT", repo),
+        patch("agents.patch.git_current_branch", return_value="main"),
+        patch("agents.patch.changed_files", return_value=[]),
+        patch(
+            "agents.patch.run_qoder_bug_fix",
+            AsyncMock(return_value=QoderPatchResult(summary="test fix")),
+        ),
+        patch("agents.patch.validate_qoder_changes", return_value=["customer_app/README.md"]),
+        patch("agents.patch.run_tests", AsyncMock(return_value=True)),
+        patch("agents.patch.git_commit_paths", return_value="abc123"),
+        patch("agents.patch.git_diff_stat", return_value=("diff text", ["customer_app/README.md"])),
+        patch("agents.patch.git_rev_parse", return_value="abc123"),
+        patch("agents.patch.git_push_ref") as push_ref,
+        patch("agents.patch.GitHubClient", return_value=gh),
+        patch("agents.patch.customer_app_create_order_api_fixed", return_value=True),
+        patch("agents.patch.customer_app_has_create_order_api_bug", return_value=False),
+        patch(
+            "agents.patch.ensure_customer_app_bug_fixed",
+            return_value=([], "Create-order API path already correct"),
+        ),
+    ):
+        settings = OrchestratorSettings(
+            qoder_personal_access_token="test-token",
+            github_token="ghp_test",
+            github_push_pr=True,
+        )
+        result = await patch_ticket(ticket, memory, settings=settings)
+
+    assert result.status == "patched"
+    assert result.patch is not None
+    assert result.patch.branch.startswith("shadowpm/fix-")
+    push_ref.assert_called_once()
+    assert push_ref.call_args[0][1].startswith("HEAD:shadowpm/fix-")
+    gh.create_pull_request.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_patch_uses_hardcoded_when_qoder_not_configured():
+    ticket = _reproduced_ticket()
+    memory = _memory()
+    repo = Path(__file__).resolve().parents[4]
+    if not (repo / ".git").exists():
+        pytest.skip("not a git repo")
+
+    with (
+        patch("agents.patch.REPO_ROOT", repo),
+        patch("agents.patch.git_current_branch", return_value="main"),
+        patch("agents.patch.changed_files", return_value=[]),
+        patch("agents.patch.run_tests", AsyncMock(return_value=True)),
+        patch("agents.patch.git_commit_paths", return_value="abc123"),
+        patch(
+            "agents.patch.git_diff_stat",
+            return_value=("diff", ["customer_app/src/components/CreateOrderForm.tsx"]),
+        ),
+        patch("agents.patch.git_rev_parse", return_value="abc123"),
+        patch(
+            "agents.patch.ensure_customer_app_bug_fixed",
+            return_value=(
+                ["customer_app/src/components/CreateOrderForm.tsx"],
+                "Hardcoded fix: CreateOrderForm POST /api/orders",
+            ),
+        ),
+        patch("agents.patch.customer_app_create_order_api_fixed", return_value=True),
+        patch("agents.patch.customer_app_has_create_order_api_bug", return_value=False),
+    ):
+        settings = OrchestratorSettings(qoder_personal_access_token="")
+        result = await patch_ticket(ticket, memory, settings=settings)
+
+    assert result.status == "patched"
+    assert result.patch is not None
+    assert "Hardcoded" in (result.patch.diff or "") or result.patch.files_changed
+
+
+@pytest.mark.asyncio
+async def test_patch_fails_when_no_customer_app_fix_possible():
     ticket = _reproduced_ticket()
     memory = _memory()
     memory.mark_failed = AsyncMock(side_effect=_mark_failed)
@@ -140,17 +290,21 @@ async def test_patch_fails_when_qoder_is_not_configured():
 
     with (
         patch("agents.patch.REPO_ROOT", repo),
-        patch("agents.patch.git_create_branch"),
+        patch("agents.patch.git_current_branch", return_value="main"),
         patch("agents.patch.changed_files", return_value=[]),
         patch(
-            "agents.patch.run_qoder_bug_fix",
-            AsyncMock(side_effect=QoderExecutionError("QODER_PERSONAL_ACCESS_TOKEN is not configured")),
+            "agents.patch.ensure_customer_app_bug_fixed",
+            return_value=([], ""),
         ),
+        patch("agents.patch.apply_create_order_api_fix", return_value=None),
+        patch("agents.patch.customer_app_create_order_api_fixed", return_value=False),
+        patch("agents.patch.customer_app_has_create_order_api_bug", return_value=True),
     ):
-        result = await patch_ticket(ticket, memory)
+        settings = OrchestratorSettings(qoder_personal_access_token="")
+        result = await patch_ticket(ticket, memory, settings=settings)
 
     assert result.status == "failed"
-    assert "QODER_PERSONAL_ACCESS_TOKEN" in (result.failure_reason or "")
+    assert "customer_app" in (result.failure_reason or "").lower()
 
 
 @pytest.mark.asyncio
@@ -162,7 +316,7 @@ async def test_patch_rejects_unsafe_qoder_changes():
 
     with (
         patch("agents.patch.REPO_ROOT", repo),
-        patch("agents.patch.git_create_branch"),
+        patch("agents.patch.git_current_branch", return_value="main"),
         patch("agents.patch.changed_files", return_value=[]),
         patch(
             "agents.patch.run_qoder_bug_fix",

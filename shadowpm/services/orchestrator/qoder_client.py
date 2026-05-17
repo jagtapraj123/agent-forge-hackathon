@@ -103,7 +103,8 @@ Hard constraints:
 - Edit only files under customer_app/.
 - Do not edit shadowpm/.env, secrets, runtime data, node_modules, .venv, or generated caches.
 - Keep the patch focused on the reproduced bug.
-- Do not create commits, branches, or pull requests.
+- Apply fixes directly in the current working tree (the running dev server must pick them up).
+- Do not create commits, branches, pull requests, or run git checkout / git switch.
 - Do not run destructive git commands.
 - Prefer the existing app patterns over new abstractions.
 - You MUST modify at least one file on disk before finishing.

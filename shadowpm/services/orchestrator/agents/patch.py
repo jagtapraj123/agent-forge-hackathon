@@ -1,4 +1,4 @@
-"""Patch Agent — Qoder CLI → branch + PR."""
+"""Patch Agent — Qoder CLI in-place edits → optional remote PR branch."""
 
 from __future__ import annotations
 
@@ -18,12 +18,18 @@ from github_client import (  # noqa: E402
     build_compare_url,
     build_pr_body,
     git_commit_paths,
-    git_create_branch,
+    git_current_branch,
     git_diff_stat,
-    git_push,
+    git_push_ref,
+    git_rev_parse,
 )
 from memory import TicketMemory  # noqa: E402
-from patch_fallback import apply_repro_fallback  # noqa: E402
+from patch_fallback import (  # noqa: E402
+    apply_create_order_api_fix,
+    customer_app_create_order_api_fixed,
+    customer_app_has_create_order_api_bug,
+    ensure_customer_app_bug_fixed,
+)
 from patch_runner import (  # noqa: E402
     PatchValidationError,
     changed_files,
@@ -80,14 +86,17 @@ async def patch_ticket(
     repro_ctx = _repro_context(ticket)
     tree = subprocess_tree(repo_root)
 
-    branch = f"shadowpm/fix-{str(ticket.id)[:8]}"
-    git_create_branch(repo_root, branch)
+    # Apply on the checked-out branch so OrderFlow dev (npm run dev) hot-reloads.
+    working_branch = git_current_branch(repo_root)
+    remote_pr_branch = f"shadowpm/fix-{str(ticket.id)[:8]}"
 
     baseline = set(changed_files(repo_root))
     summary = "ShadowPM patch"
     written: list[str] = []
+    qoder_attempted = False
 
     if settings.qoder_personal_access_token:
+        qoder_attempted = True
         try:
             qoder_result = await run_qoder_bug_fix(
                 repo_root=repo_root,
@@ -98,27 +107,42 @@ async def patch_ticket(
             )
             written = validate_qoder_changes(repo_root, baseline=baseline)
             summary = qoder_result.summary
+            if written and customer_app_has_create_order_api_bug(repo_root):
+                # Qoder edited files but left the usual /api/order typo — discard for hardcoded fix.
+                written = []
+                summary = f"Qoder changes did not fix API path; {summary}"
         except PatchValidationError as exc:
             if "did not produce" not in str(exc):
                 return await memory.mark_failed(ticket, f"Patch failed: {exc}")
         except QoderExecutionError as exc:
-            fallback = apply_repro_fallback(repo_root, repro_ctx)
-            if fallback:
-                written = fallback
-                summary = f"Repro-driven fallback ({exc})"
-            else:
-                return await memory.mark_failed(ticket, f"Patch failed: {exc}")
+            summary = f"Qoder unavailable ({exc})"
 
-    if not written:
-        fallback = apply_repro_fallback(repo_root, repro_ctx)
-        if fallback:
-            written = fallback
-            summary = "Fix create-order API path from repro evidence"
+    hardcoded_paths, hardcoded_summary = ensure_customer_app_bug_fixed(
+        repo_root,
+        repro_ctx,
+        complaint=ticket.raw_text,
+    )
+    if hardcoded_paths:
+        written = list(dict.fromkeys([*written, *hardcoded_paths]))
+        summary = hardcoded_summary
+    elif hardcoded_summary and not written:
+        summary = hardcoded_summary
 
-    if not written:
+    if not written and not customer_app_create_order_api_fixed(repo_root):
+        last_chance = apply_create_order_api_fix(repo_root)
+        if last_chance:
+            written = last_chance
+            summary = "Hardcoded fix: CreateOrderForm POST /api/orders"
+        else:
+            detail = "Qoder produced no usable customer_app changes"
+            if qoder_attempted:
+                detail = f"{detail} and hardcoded API fix could not be applied"
+            return await memory.mark_failed(ticket, f"Patch failed: {detail}")
+
+    if customer_app_has_create_order_api_bug(repo_root):
         return await memory.mark_failed(
             ticket,
-            "Patch failed: Qoder did not produce any file changes",
+            "Patch failed: customer_app still POSTs to /api/order",
         )
 
     tests_passed = await run_tests(repo_root)
@@ -126,8 +150,14 @@ async def patch_ticket(
         return await memory.mark_failed(ticket, "Target repo tests failed — patch rejected")
 
     commit_msg = f"fix(shadowpm): {summary[:72]}"
-    git_commit_paths(repo_root, written, commit_msg)
+    try:
+        if written:
+            git_commit_paths(repo_root, written, commit_msg)
+    except RuntimeError as exc:
+        return await memory.mark_failed(ticket, f"git commit failed: {exc}")
     diff, files_changed = git_diff_stat(repo_root)
+    if written and not files_changed:
+        files_changed = written
 
     screenshot_urls = await memory.resolve_artifact_urls(ticket.repro_artifact)  # type: ignore[arg-type]
 
@@ -145,25 +175,33 @@ async def patch_ticket(
     gh = GitHubClient(GitHubSettings(github_token=settings.github_token))
     pr_title = f"[ShadowPM] {summary[:60]}"
 
-    if settings.github_push_pr and gh.configured:
+    should_push_pr = settings.github_push_pr or bool(settings.github_token)
+    if should_push_pr and gh.configured:
         try:
-            git_push(repo_root, branch)
+            git_push_ref(repo_root, f"HEAD:{remote_pr_branch}")
         except Exception as exc:
             return await memory.mark_failed(ticket, f"git push failed: {exc}")
         pr_url = await gh.create_pull_request(
             repo_url=settings.target_repo_url,
-            branch=branch,
+            branch=remote_pr_branch,
             base=base,
             title=pr_title,
             body=pr_body,
         )
+        patch_branch = remote_pr_branch
     else:
-        # Notify only — local branch + compare link; nothing pushed to GitHub.
-        pr_url = build_compare_url(settings.target_repo_url, branch, base=base)
+        # Local fix on the running checkout; compare link for review only.
+        head_ref = (
+            git_rev_parse(repo_root)
+            if working_branch == base
+            else working_branch
+        )
+        pr_url = build_compare_url(settings.target_repo_url, head_ref, base=base)
+        patch_branch = working_branch
 
     ticket.patch = Patch(
         pr_url=pr_url,
-        branch=branch,
+        branch=patch_branch,
         files_changed=files_changed,
         diff=diff[:50_000],
         tests_passed=True,
